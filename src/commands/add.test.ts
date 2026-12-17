@@ -14,7 +14,8 @@ const fixture = (): string => {
 
 const read = (root: string, file: string): string => readFileSync(join(root, file), "utf8");
 
-const value = (root: string, file: string, key: string): string | undefined => parseEnvFile(read(root, file)).get(key);
+const value = (root: string, file: string, key: string): string | undefined =>
+  parseEnvFile(read(root, file)).get(key);
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -25,7 +26,13 @@ describe("addEnvKey", () => {
     const root = fixture();
     writeFileSync(join(root, ".env.example"), "PORT=3000\n");
 
-    await addEnvKey({ root, name: "local", key: "API_TOKEN", value: "fake-runtime-secret", syncProfiles: false });
+    await addEnvKey({
+      root,
+      name: "local",
+      key: "API_TOKEN",
+      value: "fake-runtime-secret",
+      syncProfiles: false,
+    });
 
     expect(read(root, ".env.example")).toBe("PORT=3000\n\nAPI_TOKEN=\n");
     expect(value(root, ".envmng.local", "API_TOKEN")).toBe("fake-runtime-secret");
@@ -44,7 +51,13 @@ describe("addEnvKey", () => {
     writeFileSync(join(root, "apps/workers/.env.example"), template);
     writeFileSync(join(root, "apps/workers/.envmng.local"), template);
 
-    await addEnvKey({ root, name: "local", key: "NODE_ENV", value: "development", syncProfiles: true });
+    await addEnvKey({
+      root,
+      name: "local",
+      key: "NODE_ENV",
+      value: "development",
+      syncProfiles: true,
+    });
 
     expect(value(root, ".env.example", "NODE_ENV")).toBe("");
     expect(value(root, ".envmng.local", "NODE_ENV")).toBe("development");
@@ -63,7 +76,13 @@ describe("addEnvKey", () => {
     writeFileSync(join(root, ".envmng.local"), "FOO=old\n");
     writeFileSync(join(root, ".envmng.prod"), "OTHER=keep\n");
 
-    await addEnvKey({ root, name: "local", key: "FOO", value: "fake-runtime-secret", syncProfiles: false });
+    await addEnvKey({
+      root,
+      name: "local",
+      key: "FOO",
+      value: "fake-runtime-secret",
+      syncProfiles: false,
+    });
 
     expect(read(root, ".env.example")).toBe("FOO=sample\n");
     expect(value(root, ".envmng.local", "FOO")).toBe("fake-runtime-secret");
@@ -82,7 +101,13 @@ describe("addEnvKey", () => {
     writeFileSync(join(consumer, ".envmng.prod"), "API_TOKEN={{API_TOKEN}}\n");
     writeFileSync(join(consumer, ".env"), "API_TOKEN=local-value\n");
 
-    await addEnvKey({ root, name: "prod", key: "API_TOKEN", value: "fake-prod-secret", syncProfiles: false });
+    await addEnvKey({
+      root,
+      name: "prod",
+      key: "API_TOKEN",
+      value: "fake-prod-secret",
+      syncProfiles: false,
+    });
 
     expect(value(root, ".envmng.prod", "API_TOKEN")).toBe("fake-prod-secret");
     expect(read(root, ".env")).toBe("API_TOKEN=local-value\n");
@@ -93,7 +118,13 @@ describe("addEnvKey", () => {
   it("does not create a missing root example or generated files when adding to prod", async () => {
     const root = fixture();
 
-    await addEnvKey({ root, name: "prod", key: "API_TOKEN", value: "fake-prod-secret", syncProfiles: false });
+    await addEnvKey({
+      root,
+      name: "prod",
+      key: "API_TOKEN",
+      value: "fake-prod-secret",
+      syncProfiles: false,
+    });
 
     expect(value(root, ".envmng.prod", "API_TOKEN")).toBe("fake-prod-secret");
     expect(existsSync(join(root, ".env.example"))).toBe(false);

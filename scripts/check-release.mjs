@@ -11,10 +11,12 @@ if (!pkg.license || pkg.license === "UNLICENSED") {
 }
 const license = new URL("LICENSE", root);
 if (!existsSync(license) || !readFileSync(license, "utf8").trim()) {
-  errors.push("Add a LICENSE file containing the chosen license and correct copyright attribution.");
+  errors.push(
+    "Add a LICENSE file containing the chosen license and correct copyright attribution.",
+  );
 }
 
-const isHttpsUrl = value => {
+const isHttpsUrl = (value) => {
   try {
     return new URL(value).protocol === "https:";
   } catch {
@@ -23,17 +25,26 @@ const isHttpsUrl = value => {
 };
 const repositoryUrl = pkg.repository?.url?.replace(/^git\+/, "");
 if (pkg.repository?.type !== "git" || !isHttpsUrl(repositoryUrl)) {
-  errors.push("Add the real Git repository URL: repository.type = git and repository.url = git+https://…");
+  errors.push(
+    "Add the real Git repository URL: repository.type = git and repository.url = git+https://…",
+  );
 }
 if (!isHttpsUrl(pkg.homepage)) errors.push("Add the real project homepage URL (homepage).");
 if (!isHttpsUrl(pkg.bugs?.url)) errors.push("Add the real issue tracker URL (bugs.url).");
-if (pkg.publishConfig?.registry !== "https://registry.npmjs.org/" || pkg.publishConfig?.access !== "public") {
+if (
+  pkg.publishConfig?.registry !== "https://registry.npmjs.org/" ||
+  pkg.publishConfig?.access !== "public"
+) {
   errors.push("publishConfig must target the public npm registry with access: public.");
 }
 
 if (errors.length) {
-  console.error("Release metadata is incomplete:\n" + errors.map(error => `- ${error}`).join("\n"));
+  console.error(
+    "Release metadata is incomplete:\n" + errors.map((error) => `- ${error}`).join("\n"),
+  );
   process.exitCode = 1;
 } else {
-  console.log(`Release metadata checked for ${pkg.name}@${pkg.version}. Review license terms and repository URLs before publishing.`);
+  console.log(
+    `Release metadata checked for ${pkg.name}@${pkg.version}. Review license terms and repository URLs before publishing.`,
+  );
 }

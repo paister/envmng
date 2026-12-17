@@ -15,7 +15,7 @@ export type LoadGeneratedEnvOptions = {
  * Programs must not read named profile files — only .env.
  */
 export const loadGeneratedEnv = (
-  options: LoadGeneratedEnvOptions = {}
+  options: LoadGeneratedEnvOptions = {},
 ): {
   root: string;
   envPath: string;

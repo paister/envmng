@@ -58,7 +58,7 @@ export const isEmptyEnvValue = (raw: string): boolean => parse(`VALUE=${raw}`).V
 const sortedKeys = (text: string): string[] => [...parseEnvFile(text).keys()].sort();
 
 const missingFrom = (required: readonly string[], present: ReadonlySet<string>): string[] =>
-  required.filter(key => !present.has(key));
+  required.filter((key) => !present.has(key));
 
 /**
  * Pure validation of a named env profile against examples and placeholders.
@@ -177,8 +177,8 @@ export const analyzeProfile = (snap: ProfileSnapshot): CheckReport => {
       refs,
     });
   }
-  const errorCount = issues.filter(i => i.severity === "error").length;
-  const warningCount = issues.filter(i => i.severity === "warning").length;
+  const errorCount = issues.filter((i) => i.severity === "error").length;
+  const warningCount = issues.filter((i) => i.severity === "warning").length;
   return { name, issues, errorCount, warningCount };
 };
 
@@ -190,8 +190,8 @@ export const isCheckPassing = (report: CheckReport, strict: boolean): boolean =>
 
 /** Recount severities after appending issues (e.g. source↔example). */
 export const recountCheckReport = (report: CheckReport): CheckReport => {
-  const errorCount = report.issues.filter(i => i.severity === "error").length;
-  const warningCount = report.issues.filter(i => i.severity === "warning").length;
+  const errorCount = report.issues.filter((i) => i.severity === "error").length;
+  const warningCount = report.issues.filter((i) => i.severity === "warning").length;
   return { ...report, errorCount, warningCount };
 };
 

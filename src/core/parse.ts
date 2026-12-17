@@ -21,7 +21,7 @@ export const parseEnvFile = (text: string): Map<string, string> => {
 export const serializeEnvKeys = (
   values: Map<string, string>,
   keys: readonly string[],
-  header: string
+  header: string,
 ): string => {
   const lines = [header, ""];
   for (const key of keys) {
@@ -35,7 +35,7 @@ export const serializeEnvKeys = (
 export const assertEnvKey = (key: string): void => {
   if (!ENV_KEY_RE.test(key)) {
     throw new Error(
-      `Invalid env key "${key}". Use letters/digits/_ starting with a letter or underscore.`
+      `Invalid env key "${key}". Use letters/digits/_ starting with a letter or underscore.`,
     );
   }
 };
@@ -77,7 +77,7 @@ export const formatEnvValue = (value: string): string => {
 export const upsertEnvKey = (
   text: string,
   key: string,
-  value: string
+  value: string,
 ): { text: string; existed: boolean } => {
   assertEnvKey(key);
   const formatted = formatEnvValue(value);
@@ -90,7 +90,7 @@ export const upsertEnvKey = (
   }
 
   let existed = false;
-  const next = lines.flatMap(line => {
+  const next = lines.flatMap((line) => {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) return [line];
     const eq = trimmed.indexOf("=");
@@ -123,7 +123,7 @@ export const removeEnvKey = (text: string, key: string): { text: string; removed
   }
 
   let removed = false;
-  const next = lines.filter(line => {
+  const next = lines.filter((line) => {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) return true;
     const eq = trimmed.indexOf("=");

@@ -118,7 +118,7 @@ export const listSourceFiles = (dir: string, options: ListSourceOptions = {}): s
 /** Union of env keys referenced under an app (or any) directory. */
 export const collectUsedEnvKeys = (
   dir: string,
-  options: { ignore?: ReadonlySet<string>; includeTests?: boolean } = {}
+  options: { ignore?: ReadonlySet<string>; includeTests?: boolean } = {},
 ): { keys: Set<string>; filesScanned: number } => {
   const ignore = options.ignore ?? new Set<string>();
   const keys = new Set<string>();

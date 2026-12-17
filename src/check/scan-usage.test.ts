@@ -25,12 +25,12 @@ describe("extractEnvKeysFromSource", () => {
 
   it.each(["MODE", "DEV", "PROD", "SSR", "BASE_URL"])(
     "only excludes Vite builtin %s from import.meta.env",
-    key => {
+    (key) => {
       for (const access of [`.${key}`, `["${key}"]`, `['${key}']`]) {
         expect([...extractEnvKeysFromSource(`process.env${access};`)]).toEqual([key]);
         expect([...extractEnvKeysFromSource(`import.meta.env${access};`)]).toEqual([]);
       }
-    }
+    },
   );
 
   it("ignores dynamic access", () => {

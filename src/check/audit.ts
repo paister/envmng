@@ -57,8 +57,8 @@ export const analyzeAudit = (snapshot: AuditSnapshot): AuditReport => {
     });
   }
 
-  const missingCount = issues.filter(i => i.code === "used_missing").length;
-  const unusedCount = issues.filter(i => i.code === "declared_unused").length;
+  const missingCount = issues.filter((i) => i.code === "used_missing").length;
+  const unusedCount = issues.filter((i) => i.code === "declared_unused").length;
 
   return {
     target: snapshot.target,

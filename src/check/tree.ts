@@ -50,7 +50,7 @@ const renderIssueNodes = (
   lines: string[],
   prefix: string,
   issues: CheckIssue[],
-  verbose: boolean
+  verbose: boolean,
 ) => {
   const visible = verbose ? issues : issues.slice(0, COLLAPSE_AFTER);
   const hidden = issues.length - visible.length;
@@ -81,7 +81,7 @@ const renderSeverity = (
   isLast: boolean,
   severity: CheckSeverity,
   issues: CheckIssue[],
-  verbose: boolean
+  verbose: boolean,
 ) => {
   const icon = severity === "error" ? "✕" : "⚠";
   push(lines, prefix, isLast, `${icon} ${severity}s (${issues.length})`);
@@ -92,10 +92,10 @@ const renderFileBody = (
   lines: string[],
   prefix: string,
   issues: CheckIssue[],
-  verbose: boolean
+  verbose: boolean,
 ) => {
-  const errors = issues.filter(i => i.severity === "error");
-  const warnings = issues.filter(i => i.severity === "warning");
+  const errors = issues.filter((i) => i.severity === "error");
+  const warnings = issues.filter((i) => i.severity === "warning");
 
   if (errors.length > 0) {
     renderSeverity(lines, prefix, warnings.length === 0, "error", errors, verbose);
@@ -109,7 +109,7 @@ const renderProfileBody = (
   lines: string[],
   prefix: string,
   report: CheckReport,
-  verbose: boolean
+  verbose: boolean,
 ) => {
   const files = groupByFile(report.issues);
   files.forEach(([file, issues], i) => {
@@ -143,8 +143,8 @@ export const formatCheckTree = (reports: CheckReport[], opts: TreeOpts): string 
     return lines.join("\n");
   }
 
-  const profileCount = reports.filter(r => r.name !== "source").length;
-  const hasSource = reports.some(r => r.name === "source");
+  const profileCount = reports.filter((r) => r.name !== "source").length;
+  const hasSource = reports.some((r) => r.name === "source");
   const scope = hasSource ? `${profileCount} profiles + source` : `${profileCount} profiles`;
   lines.push(`check all  (${scope} · ${totalE} error(s) · ${totalW} warning(s))`);
   reports.forEach((report, i) => {

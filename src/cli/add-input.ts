@@ -31,7 +31,9 @@ export const resolveAddInput = async (input: AddInput): Promise<AddOptions> => {
 
   const session = openPromptSession();
   if (!session) {
-    throw new Error("Missing arguments and no TTY for prompts. Use: envmng add <name> --key KEY --value VALUE");
+    throw new Error(
+      "Missing arguments and no TTY for prompts. Use: envmng add <name> --key KEY --value VALUE",
+    );
   }
 
   try {

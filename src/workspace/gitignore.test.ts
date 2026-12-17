@@ -38,15 +38,9 @@ describe("ensureGitignore", () => {
     const root = mkdtempSync(join(tmpdir(), "envmng-gi-idem-"));
     writeFileSync(
       join(root, ".gitignore"),
-      [
-        ".env",
-        "**/.env",
-        "!.env.example",
-        "!**/.env.example",
-        ".envmng",
-        ".envmng.*",
-        "",
-      ].join("\n")
+      [".env", "**/.env", "!.env.example", "!**/.env.example", ".envmng", ".envmng.*", ""].join(
+        "\n",
+      ),
     );
     const result = ensureGitignore(root);
     expect(result.updated).toBe(false);
@@ -57,7 +51,7 @@ describe("ensureGitignore", () => {
     const root = mkdtempSync(join(tmpdir(), "envmng-gi-partial-"));
     writeFileSync(
       join(root, ".gitignore"),
-      [".env", "**/.env", "!.env.example", "!**/.env.example", ".envmng", ""].join("\n")
+      [".env", "**/.env", "!.env.example", "!**/.env.example", ".envmng", ""].join("\n"),
     );
     const result = ensureGitignore(root);
     expect(result.updated).toBe(true);
@@ -66,7 +60,10 @@ describe("ensureGitignore", () => {
     expect(text).toContain(".envmng.*");
     // Must not re-list core patterns that already existed above.
     const managed = text.slice(text.indexOf("# >>> envmng"), text.indexOf("# <<< envmng"));
-    const managedLines = managed.split("\n").map((line) => line.trim()).filter(Boolean);
+    const managedLines = managed
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
     expect(managedLines).not.toContain(".envmng");
     expect(managedLines).toContain(".envmng.*");
   });
@@ -75,7 +72,7 @@ describe("ensureGitignore", () => {
     const root = mkdtempSync(join(tmpdir(), "envmng-gi-refresh-"));
     writeFileSync(
       join(root, ".gitignore"),
-      ["node_modules", "# >>> envmng", ".env", "# <<< envmng", ""].join("\n")
+      ["node_modules", "# >>> envmng", ".env", "# <<< envmng", ""].join("\n"),
     );
     const result = ensureGitignore(root);
     expect(result.updated).toBe(true);
@@ -101,7 +98,7 @@ describe("ensureGitignore", () => {
         "/.envmng.local",
         "# <<< envmng",
         "",
-      ].join("\n")
+      ].join("\n"),
     );
     const result = ensureGitignore(root);
     expect(result.updated).toBe(true);

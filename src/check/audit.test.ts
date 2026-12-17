@@ -9,12 +9,12 @@ describe("analyzeAudit", () => {
       declared: new Set(["DATABASE_URL", "ORPHAN"]),
       used: new Set(["DATABASE_URL", "NODE_ENV"]),
       filesScanned: 3,
-      declareHint: key => `declare ${key}`,
+      declareHint: (key) => `declare ${key}`,
     });
 
     expect(report.missingCount).toBe(1);
     expect(report.unusedCount).toBe(1);
-    expect(report.issues.map(i => `${i.code}:${i.key}`).sort()).toEqual([
+    expect(report.issues.map((i) => `${i.code}:${i.key}`).sort()).toEqual([
       "declared_unused:ORPHAN",
       "used_missing:NODE_ENV",
     ]);

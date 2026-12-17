@@ -13,10 +13,18 @@ import {
   type CheckReport,
   type ProfileSnapshot,
 } from "../check/index.ts";
-import { consumerRelFromIssueFile, ensureConsumerTemplates, ensureRootExample } from "../catalogue/index.ts";
+import {
+  consumerRelFromIssueFile,
+  ensureConsumerTemplates,
+  ensureRootExample,
+} from "../catalogue/index.ts";
 import { assertEnvName, namedEnvFile } from "../core/names.ts";
 import { parseEnvFile, upsertEnvKey } from "../core/parse.ts";
-import { consumerRelPath, listConsumerDirs, listExistingProfileNames } from "../workspace/consumers.ts";
+import {
+  consumerRelPath,
+  listConsumerDirs,
+  listExistingProfileNames,
+} from "../workspace/consumers.ts";
 
 export type CheckOptions = {
   root: string;
@@ -49,7 +57,8 @@ export type CheckAllResult = {
   fixed: string[];
 };
 
-const readOptional = (path: string): string | null => (existsSync(path) ? readFileSync(path, "utf8") : null);
+const readOptional = (path: string): string | null =>
+  existsSync(path) ? readFileSync(path, "utf8") : null;
 
 const loadSnapshot = (root: string, name: string): ProfileSnapshot => {
   const profileFile = namedEnvFile(name);
@@ -131,7 +140,10 @@ export const collectSourceIssues = (
   return issues;
 };
 
-const attachSourceIssues = (profileReports: CheckReport[], sourceIssues: CheckIssue[]): CheckReport[] => {
+const attachSourceIssues = (
+  profileReports: CheckReport[],
+  sourceIssues: CheckIssue[],
+): CheckReport[] => {
   if (sourceIssues.length === 0) return profileReports;
   if (profileReports.length === 1) {
     const only = profileReports[0]!;
@@ -205,7 +217,9 @@ export const applyCheckFixes = (root: string, reports: CheckReport[]): string[] 
         if (parseEnvFile(previous).has(issue.key)) continue;
         // Prefer sample from root .env.example when present.
         const examplePath = resolve(root, ".env.example");
-        const sample = existsSync(examplePath) ? (parseEnvFile(readFileSync(examplePath, "utf8")).get(issue.key) ?? "") : "";
+        const sample = existsSync(examplePath)
+          ? (parseEnvFile(readFileSync(examplePath, "utf8")).get(issue.key) ?? "")
+          : "";
         const { text } = upsertEnvKey(previous, issue.key, sample);
         writeFileSync(path, text, "utf8");
         logs.push(`added ${issue.key} in ${profileFile}`);

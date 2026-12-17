@@ -47,7 +47,7 @@ describe("formatCheckTree", () => {
         "    └── ⚠ warnings (2)",
         "        ├── FOO  empty value",
         "        └── EXTRA  drift vs root .env.example",
-      ].join("\n")
+      ].join("\n"),
     );
   });
 
@@ -121,7 +121,7 @@ describe("formatCheckTree", () => {
         "└── apps/api/.envmng.local",
         "    └── ⚠ warnings (1)",
         "        └── PORT  drift vs app .env.example",
-      ].join("\n")
+      ].join("\n"),
     );
   });
 });

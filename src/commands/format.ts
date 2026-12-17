@@ -11,13 +11,13 @@ export const formatEnv = ({ root }: { root: string }): void => {
   for (const dir of [root, ...listConsumerDirs(root)]) {
     const files = readdirSync(dir, { withFileTypes: true })
       .filter(
-        entry =>
+        (entry) =>
           entry.isFile() &&
           (entry.name === ".env" ||
             entry.name === ".env.example" ||
-            NAMED_ENV_FILE_RE.test(entry.name))
+            NAMED_ENV_FILE_RE.test(entry.name)),
       )
-      .map(entry => entry.name)
+      .map((entry) => entry.name)
       .sort();
     for (const file of files) {
       const path = join(dir, file);
