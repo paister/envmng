@@ -339,3 +339,112 @@ test("run uses the physical working directory under a linked temp directory", (t
   const cwd = run(root, "run", "local", "--", process.execPath, "-p", "process.cwd()");
   assert.equal(cwd.trim(), root);
 });
+
+const analysisWorkspace = (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(join(root, ".env.example"), "HOST=\nONLY_EXAMPLE=\n");
+  writeFileSync(join(root, ".envmng.local"), "HOST=private-host\nPORT=\n");
+  writeFileSync(join(root, ".envmng.prod"), "HOST=private-prod\n");
+  writeFileSync(
+    join(app, ".envmng.local"),
+    "URL={{HOST}}:{{PORT}}\nOTHER={{ HOST }}/{{HOST}}\n# X={{IGNORED}}",
+  );
+  writeFileSync(join(app, ".envmng.prod"), "URL={{HOST}}\nOTHER=private-literal");
+  writeFileSync(
+    join(app, "main.ts"),
+    '\n  process.env.URL;\nimport.meta.env["OTHER"];\nprocess.env[dynamic];',
+  );
+  writeFileSync(join(app, "main.test.ts"), "process.env.URL;");
+  const api = join(root, "api");
+  mkdirSync(api);
+  writeFileSync(join(api, ".env.example"), "URL=");
+  writeFileSync(join(api, ".envmng.local"), "URL={{UNRESOLVED}}");
+  writeFileSync(join(api, "index.js"), "process.env.URL;");
+  return root;
+};
+
+test("inspect follows aliases across profiles without duplicating source hits", (t) => {
+  const root = analysisWorkspace(t);
+  const output = run(root, "inspect", "HOST", "--json");
+  assert.doesNotMatch(output, /private-|dynamic|index.js/);
+  const report = JSON.parse(output);
+  assert.deepEqual(report.impact, { consumers: 1, templates: 2, references: 2 });
+  assert.deepEqual(report.links, [
+    { profile: "local", consumer: "web", localKey: "URL" },
+    { profile: "local", consumer: "web", localKey: "OTHER" },
+    { profile: "prod", consumer: "web", localKey: "URL" },
+  ]);
+  assert.deepEqual(report.sources, [
+    { key: "URL", file: "web/main.ts", line: 2, column: 3 },
+    { key: "OTHER", file: "web/main.ts", line: 3, column: 1 },
+  ]);
+  const text = run(root, "inspect", "HOST", "--include-tests");
+  assert.match(text, /web\/main.test.ts:1:1/);
+  assert.match(text, /3 source references/);
+  assert.doesNotMatch(text, /private-/);
+  assert.equal(JSON.parse(run(root, "inspect", "UNKNOWN", "--json")).found, false);
+  executeCli(root, ["inspect", "bad-key"], 1);
+  assert.equal(existsSync(join(root, ".envmng")), false);
+});
+
+test("matrix distinguishes references, empty assignments and missing keys", (t) => {
+  const root = analysisWorkspace(t);
+  const apps = JSON.parse(run(root, "matrix", "--json"));
+  assert.deepEqual(apps.columns, ["api", "web"]);
+  assert.deepEqual(
+    apps.rows.map((row) => row.key),
+    ["HOST", "ONLY_EXAMPLE", "PORT", "UNRESOLVED"],
+  );
+  assert.deepEqual(apps.rows[0].cells, ["none", "referenced"]);
+  assert.deepEqual(apps.rows[3].cells, ["referenced", "none"]);
+  const profiles = JSON.parse(run(root, "matrix", "--profiles", "--json"));
+  assert.deepEqual(profiles.columns, ["local", "prod"]);
+  assert.deepEqual(
+    profiles.rows.map((row) => row.cells),
+    [
+      ["set", "set"],
+      ["missing", "missing"],
+      ["empty", "missing"],
+      ["missing", "missing"],
+    ],
+  );
+  assert.match(run(root, "matrix"), /Variable\s+api\s+web/);
+  assert.match(run(root, "matrix", "--profiles"), /PORT\s+○\s+×/);
+  assert.doesNotMatch(JSON.stringify([apps, profiles]), /private-/);
+});
+
+test("analysis handles empty projects and example-only keys", (t) => {
+  const root = fixture(t);
+  assert.deepEqual(JSON.parse(run(root, "matrix", "--json")).rows, []);
+  assert.equal(JSON.parse(executeCli(root, ["check", "--json"], 1).stdout).ok, false);
+  writeFileSync(join(root, ".env.example"), "KEY=private-sample");
+  const report = JSON.parse(run(root, "inspect", "KEY", "--json"));
+  assert.equal(report.found, true);
+  assert.deepEqual(report.profiles, []);
+});
+
+test("check --json returns a single report on failure and after repairs", (t) => {
+  const { root } = workspace(t);
+  writeFileSync(join(root, ".env.example"), "HOST=\nMISSING=private-sample");
+  const result = executeCli(root, ["check", "local", "--strict", "--json"], 1);
+  assert.equal(result.stderr, "");
+  assert.equal(JSON.parse(result.stdout).reports[0].issues[0].code, "drift_central_key");
+  const output = run(root, "check", "--fix", "--json");
+  assert.doesNotMatch(result.stdout + output, /private/);
+  const fixed = JSON.parse(output);
+  assert.equal(fixed.ok, true);
+  assert.equal(fixed.fixed.length, 1);
+});
+
+test("status and diff JSON never serialize profile contents", (t) => {
+  const { root } = workspace(t);
+  run(root, "set", "local");
+  writeFileSync(join(root, ".envmng.prod"), "HOST=private-prod");
+  const status = run(root, "status", "--json");
+  const diff = run(root, "diff", "local", "prod", "--json");
+  assert.doesNotMatch(status + diff, /private|content"/);
+  assert.equal(JSON.parse(status).pending, 0);
+  assert.equal(JSON.parse(diff).files[0].changes.find((c) => c.key === "HOST").change, "~");
+  assert.deepEqual(JSON.parse(run(root, "diff", "--active", "--json")).files, []);
+  executeCli(root, ["diff", "local", "prod", "--show-values", "--json"], 1);
+});

@@ -10,6 +10,17 @@ pnpm exec envmng <command> --help
 
 Every command supports `--help` / `-h`. The CLI uses the nearest ancestor containing `pnpm-workspace.yaml` or `turbo.json`, falling back to the current directory—not the installation directory.
 
+## Which command should I use?
+
+| Question | Command |
+| --- | --- |
+| What's wrong with my profiles or declarations? | `envmng check` |
+| Which profile is active and are its files up to date? | `envmng status` |
+| What changes between two profiles? | `envmng diff local staging` |
+| Where does a central variable reach my code? | `envmng inspect DATABASE_URL` |
+| Which apps reference each variable? | `envmng matrix` |
+| Which profiles have each variable set? | `envmng matrix --profiles` |
+
 ## Files and scope
 
 Root `.envmng.<name>` holds central values; each non-root directory owning `.env.example` is a **consumer**, with `.envmng.<name>` templates. Discovery skips hidden, dependency, build, and cache directories and stops at each consumer. See [Concepts](./concepts.md) for the file model.
@@ -82,6 +93,61 @@ By default the command runs at the workspace root with the central profile parse
 | `--verbose`, `-v` | Print execution details and warning keys to stderr without values. |
 
 Use trusted profiles and programs. The child inherits the parent environment, including secrets, and can read existing files or print values. Frameworks may load their own `.env` files. envmng itself writes no files and leaves the active profile unchanged.
+
+## inspect
+
+```bash
+pnpm exec envmng inspect DATABASE_URL
+pnpm exec envmng inspect DATABASE_URL --include-tests --json
+```
+
+Look up a central key across all discovered profiles. For example, suppose a worker template assigns `DB_CONNECTION={{DATABASE_URL}}` and line 12 of its source reads `process.env.DB_CONNECTION`. Even when `check` passes, removing the central key would leave this template unresolved.
+
+```text
+DATABASE_URL
+Profiles
+  local  set
+Template dependencies
+  apps/worker/.envmng.local  DB_CONNECTION ← DATABASE_URL
+Static references
+  apps/worker/src/db.ts:12:1  DB_CONNECTION
+Impact: 1 app, 1 template, 1 source reference
+```
+
+Use the central name as the argument. Each link identifies the profile, consumer and local assignment. Multiple placeholders in a value can link the same assignment to different central keys. Repeated references to one key in that assignment count once. Counts cover distinct consumers, template files and static accesses. A source location shared by several profiles counts once. Paths start at the workspace root. Line and column numbers start at one and point to the beginning of the access.
+
+Only linked consumers are scanned. Test files are excluded unless you pass `--include-tests`. The [source scan limits](./check.md#understand-source-scan-limits) apply. A static match cannot prove a code path runs. An unknown central key returns a successful empty lookup with `found: false` in JSON.
+
+## matrix
+
+```bash
+pnpm exec envmng matrix
+pnpm exec envmng matrix --profiles
+```
+
+Rows include root example keys, central profile keys and placeholders in consumer profile assignments, including unresolved ones. Examples alone do not create profiles or dependencies. The analysis uses the same line-based, first-assignment parsing as `check`. Both commands are read-only and work without an active profile.
+
+- By app, ✓ means at least one named template references the central key. A dot (·) means no such reference was found. This view does not scan source code.
+- With `--profiles`, ✓ means set, ○ means empty and × means absent from that central profile. A missing central file also yields ×. Use `check` to diagnose missing files.
+
+## JSON output
+
+Append `--json` to any command below for one JSON document on stdout. Reports omit assignment values and source text. Invalid arguments and operational errors go to stderr. Check the exit status separately.
+
+| Command | JSON fields |
+| --- | --- |
+| `check` | `ok`, `reports` with issues and counts, and `fixed` with repair messages. With no discovered profiles, `error` explains the failure. |
+| `status` | `profile`, `pending`, and `files` with path, existence flag and planned action |
+| `diff` | `from`, `to`, and `files` with optional notes and per-key changes (+, - or ~). Incompatible with `--show-values`. |
+| `inspect` | `key`, `found`, `profiles`, `links`, `sources` and `impact` |
+| `matrix` | `mode`, `columns` and `rows`. Each row has a key and cells in column order. Cells are `referenced` or `none` for apps and `set`, `empty` or `missing` for profiles. |
+
+```bash
+pnpm exec envmng check local --strict --json > report.json
+pnpm exec envmng inspect DATABASE_URL --json | jq '.sources'
+```
+
+Validation failures still return exit code 1 and a complete report. Combining `check --fix` with `--json` still applies repairs and returns the post-repair report.
 
 ## status
 

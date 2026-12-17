@@ -9,9 +9,18 @@ const activeName = (root: string) => {
   return name;
 };
 
-export const showStatus = (root: string) => {
+export const showStatus = (root: string, json = false) => {
   const name = activeName(root);
   const plan = planEnvironment(root, name);
+  const pending = plan.filter((target) => target.action !== "unchanged").length;
+  if (json)
+    return console.log(
+      JSON.stringify({
+        profile: name,
+        pending,
+        files: plan.map(({ action, existing, path }) => ({ action, existing, path })),
+      }),
+    );
   console.log(`Active env: ${name}`);
   const states = {
     create: "missing .env",
@@ -23,14 +32,13 @@ export const showStatus = (root: string) => {
     const suffix = action === "skip" && existing ? " (existing .env left untouched)" : "";
     console.log(`${path}  ${states[action]}${suffix}`);
   }
-  const pending = plan.filter((target) => target.action !== "unchanged").length;
   console.log(`${plan.length - 1} apps, ${pending} files need attention`);
 };
 
 const changes = (before: string, after: string, showValues: boolean) => {
   const left = parse(before);
   const right = parse(after);
-  const lines: string[] = [];
+  const items = [];
   for (const key of [...new Set([...Object.keys(left), ...Object.keys(right)])].sort()) {
     const a = Object.hasOwn(left, key) ? left[key] : undefined;
     const b = Object.hasOwn(right, key) ? right[key] : undefined;
@@ -41,10 +49,10 @@ const changes = (before: string, after: string, showValues: boolean) => {
           .filter((v) => v !== undefined)
           .map((v) => JSON.stringify(v))
           .join(" -> ")
-      : "";
-    lines.push(`  ${prefix} ${key}${detail ? "  " + detail : ""}`);
+      : undefined;
+    items.push({ key, change: prefix, detail });
   }
-  return lines;
+  return items;
 };
 
 export const showDiff = (
@@ -53,6 +61,7 @@ export const showDiff = (
   to: string | undefined,
   active: boolean,
   showValues: boolean,
+  json = false,
 ) => {
   if (active ? from !== undefined || to !== undefined : !from || !to) {
     throw new Error("Use envmng diff <from> <to> or envmng diff --active");
@@ -60,23 +69,26 @@ export const showDiff = (
   const target = active ? activeName(root) : to!;
   const before = active ? null : loadProfile(root, from!);
   const after = loadProfile(root, target);
-  console.log(`${from ?? "disk"} -> ${target}`);
-  let different = false;
+  const files = [];
   for (const dir of [root, ...listConsumerDirs(root)]) {
     const a = before ? before(dir).content : readOutput(dir);
     const b = after(dir).content;
-    const lines = changes(a ?? "", b ?? "", showValues);
-    if (active && b === null) {
-      lines.length = 0;
-      lines.push("  missing template (set skips this file)");
-    } else if (a === null && b !== null) lines.unshift(active ? "  missing .env" : "  + template");
-    else if (a !== null && b === null) lines.unshift("  - template");
-    else if (active && a !== b && !lines.length)
-      lines.push("  file content differs, same parsed values");
-    if (!lines.length) continue;
-    different = true;
-    console.log(label(root, dir, ".env"));
-    for (const line of lines) console.log(line);
+    const items = active && b === null ? [] : changes(a ?? "", b ?? "", showValues && !json);
+    let note;
+    if (active && b === null) note = "missing template (set skips this file)";
+    else if (a === null && b !== null) note = active ? "missing .env" : "+ template";
+    else if (a !== null && b === null) note = "- template";
+    else if (active && a !== b && !items.length) note = "file content differs, same parsed values";
+    if (note || items.length) files.push({ path: label(root, dir, ".env"), note, changes: items });
   }
-  if (!different) console.log("No differences");
+  const source = from ?? "disk";
+  if (json) return console.log(JSON.stringify({ from: source, to: target, files }));
+  console.log(`${source} -> ${target}`);
+  for (const file of files) {
+    console.log(file.path);
+    if (file.note) console.log("  " + file.note);
+    for (const { change, key, detail } of file.changes)
+      console.log(`  ${change} ${key}${detail ? "  " + detail : ""}`);
+  }
+  if (!files.length) console.log("No differences");
 };

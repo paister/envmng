@@ -4,6 +4,8 @@
 
 `check` compares profiles with examples and static consumer source references with declarations. It is read-only unless repairs are requested and never activates a profile. For flags and exit status, see the [CLI reference](./cli.md#check).
 
+For a single key, [inspect](./cli.md#inspect) traces template aliases and static source locations. For a cross-app overview, use [matrix](./cli.md#matrix). Add [`--json`](./cli.md#json-output) to `check` for structured CI reports.
+
 ## Choose the scope
 
 ```bash
@@ -55,13 +57,13 @@ Supply real values by editing private profiles or using [`add`](./cli.md#add), w
 
 ## Understand source-scan limits
 
-The scanner recursively reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, and `.cts` files under each consumer. It detects `process.env.KEY`, `process.env["KEY"]`, and the equivalent `import.meta.env` forms. `MODE`, `DEV`, `PROD`, `SSR`, and `BASE_URL` are ignored for both APIs.
+The scanner recursively reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, and `.cts` files under each consumer. It detects `process.env.KEY`, `process.env["KEY"]`, and the equivalent `import.meta.env` forms. `MODE`, `DEV`, `PROD`, `SSR`, and `BASE_URL` are ignored for `import.meta.env` only.
 
 Tests are excluded by default: `tests/`, `test/`, `__tests__/`, `e2e/`, `spec/`, `__mocks__/`, and test/spec JS/TS filenames. Dependency/build exclusions remain even when tests are included.
 
 This is a text/regex scan, not runtime or dependency analysis:
 
-- Dynamic keys, destructuring, and aliases are not detected.
+- Dynamic keys, destructuring, and JavaScript aliases are not detected.
 - Matching comments or strings can produce findings.
 - Imported shared packages outside the consumer are not followed.
 - `declared_unused` is off unless you pass `--unused`; without it, only `used_missing` comes from the source scan.

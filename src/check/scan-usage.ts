@@ -39,25 +39,31 @@ const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 /** Vite `import.meta.env` builtins — not expected in .env.example. */
 export const VITE_META_BUILTINS = new Set(["MODE", "DEV", "PROD", "SSR", "BASE_URL"]);
 
-const DOT_ACCESS = /(process\.env|import\.meta\.env)\.([A-Za-z_][A-Za-z0-9_]*)/g;
-const BRACKET_ACCESS =
-  /(process\.env|import\.meta\.env)\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]/g;
+const ACCESS =
+  /(process\.env|import\.meta\.env)(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\])/g;
 
-/**
- * Extract static env key references from source text.
- * Dynamic access (`process.env[key]`) is invisible to this scanner.
- */
-export const extractEnvKeysFromSource = (text: string): Set<string> => {
+export type SourceReference = { key: string; file: string; line: number; column: number };
+
+/** Positions refer to the start of the access. Avoid computing them for key-only audits. */
+export const extractEnvKeysFromSource = (
+  text: string,
+  onMatch?: (key: string, line: number, column: number) => void,
+): Set<string> => {
   const keys = new Set<string>();
-  for (const re of [DOT_ACCESS, BRACKET_ACCESS]) {
-    re.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(text)) !== null) {
-      const key = match[2];
-      if (!key) continue;
-      if (match[1] === "import.meta.env" && VITE_META_BUILTINS.has(key)) continue;
-      keys.add(key);
+  let line = 1;
+  let start = 0;
+  let newline = text.indexOf("\n");
+  for (const match of text.matchAll(ACCESS)) {
+    const key = match[2] ?? match[3];
+    if (match[1] === "import.meta.env" && VITE_META_BUILTINS.has(key)) continue;
+    keys.add(key);
+    if (!onMatch) continue;
+    while (newline >= 0 && newline < match.index) {
+      line++;
+      start = newline + 1;
+      newline = text.indexOf("\n", start);
     }
+    onMatch(key, line, match.index - start + 1);
   }
   return keys;
 };
@@ -118,7 +124,11 @@ export const listSourceFiles = (dir: string, options: ListSourceOptions = {}): s
 /** Union of env keys referenced under an app (or any) directory. */
 export const collectUsedEnvKeys = (
   dir: string,
-  options: { ignore?: ReadonlySet<string>; includeTests?: boolean } = {},
+  options: {
+    ignore?: ReadonlySet<string>;
+    includeTests?: boolean;
+    onReference?: (ref: SourceReference) => void;
+  } = {},
 ): { keys: Set<string>; filesScanned: number } => {
   const ignore = options.ignore ?? new Set<string>();
   const keys = new Set<string>();
@@ -130,7 +140,16 @@ export const collectUsedEnvKeys = (
     } catch {
       continue;
     }
-    for (const key of extractEnvKeysFromSource(text)) {
+    const { onReference } = options;
+    const matches = extractEnvKeysFromSource(
+      text,
+      onReference
+        ? (key, line, column) => {
+            if (!ignore.has(key)) onReference({ key, file, line, column });
+          }
+        : undefined,
+    );
+    for (const key of matches) {
       if (ignore.has(key)) continue;
       keys.add(key);
     }

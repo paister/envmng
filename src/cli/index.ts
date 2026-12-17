@@ -1,3 +1,4 @@
+import { showKey, showMatrix } from "../commands/analysis.ts";
 import type { Argv } from "yargs";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
@@ -13,6 +14,8 @@ import { runEnv } from "../commands/run.ts";
 import { setEnv } from "../commands/set.ts";
 import { AbortedError } from "../core/errors.ts";
 import { resolveAddInput } from "./add-input.ts";
+
+const jsonOption = { type: "boolean", describe: "Write a single JSON document" } as const;
 
 const withName = <T>(y: Argv<T>) =>
   y.positional("name", {
@@ -47,14 +50,44 @@ export const runCli = async (
           "Runtime output:   .env / <consumer>/.env",
         ].join("\n"),
       )
-      .command("status", "Check generated files against the active profile", {}, () =>
-        showStatus(root),
+      .command(
+        "inspect <key>",
+        "Where is a central variable used?",
+        (y) =>
+          y
+            .positional("key", { type: "string", demandOption: true })
+            .option("include-tests", {
+              type: "boolean",
+              describe: "Include static references in test files",
+            })
+            .option("json", jsonOption),
+        (args) => showKey(root, args.key, !!args.includeTests, !!args.json),
+      )
+      .command(
+        "matrix",
+        "Which apps reference each central variable?",
+        (y) =>
+          y
+            .option("profiles", {
+              type: "boolean",
+              describe: "Show central key availability by profile",
+            })
+            .option("json", jsonOption),
+        (args) => showMatrix(root, !!args.profiles, !!args.json),
+      )
+      .command(
+        "status",
+        "Check generated files against the active profile",
+        (y) => y.option("json", jsonOption),
+        (args) => showStatus(root, !!args.json),
       )
       .command(
         "diff [from] [to]",
         "Compare two profiles or use --active to compare disk with expected output",
         (y) =>
           y
+            .option("json", jsonOption)
+            .conflicts("json", "show-values")
             .positional("from", { type: "string" })
             .positional("to", { type: "string" })
             .option("active", {
@@ -65,7 +98,7 @@ export const runCli = async (
               type: "boolean",
               describe: "Print values, including secrets",
             }),
-        (args) => showDiff(root, args.from, args.to, !!args.active, !!args.showValues),
+        (args) => showDiff(root, args.from, args.to, !!args.active, !!args.showValues, !!args.json),
       )
       .command(
         "init [name]",
@@ -277,6 +310,7 @@ export const runCli = async (
         "Validate profile(s) + source↔.env.example; omit name = every profile",
         (y) =>
           y
+            .option("json", jsonOption)
             .positional("name", {
               describe: "Env profile slug (omit = all existing profiles)",
               type: "string",
@@ -328,6 +362,7 @@ export const runCli = async (
           const name = args.name === undefined || args.name === "" ? undefined : String(args.name);
           const ignore = (args.ignore as string[] | undefined) ?? [];
           const { ok } = checkEnv({
+            json: !!args.json,
             root,
             name,
             strict: Boolean(args.strict),
@@ -338,7 +373,7 @@ export const runCli = async (
             includeTests: Boolean(args["include-tests"]),
             includeUnused: Boolean(args.unused),
           });
-          if (!ok) process.exit(1);
+          if (!ok) process.exitCode = 1;
         },
       )
       .command(
