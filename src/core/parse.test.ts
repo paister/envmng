@@ -52,7 +52,7 @@ describe("upsertEnvKey", () => {
     "trailing\\",
     "`backticks`",
     "  padded  ",
-  ])("preserves runtime value %j in root and rendered consumer files", value => {
+  ])("preserves runtime value %j in root and rendered consumer files", (value) => {
     const { text } = upsertEnvKey("", "KEY", value);
     expect(parseDotenv(text).KEY).toBe(value);
     const rendered = renderTemplate("KEY={{KEY}}\n", parseEnvFile(text));

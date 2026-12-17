@@ -51,9 +51,7 @@ export const ensureGitignore = (root: string): EnsureGitignoreResult => {
 
   const original = readFileSync(path, "utf8");
 
-  const missing = [...ENVMNG_GITIGNORE_CORE].filter(
-    entry => !gitignoreHasEntry(original, entry)
-  );
+  const missing = [...ENVMNG_GITIGNORE_CORE].filter((entry) => !gitignoreHasEntry(original, entry));
 
   if (missing.length === 0) {
     return { path, updated: false, added: [] };

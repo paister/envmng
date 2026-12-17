@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  analyzeProfile,
-  isCheckPassing,
-  isEmptyEnvValue,
-  type ProfileSnapshot,
-} from "./analysis";
+import { analyzeProfile, isCheckPassing, isEmptyEnvValue, type ProfileSnapshot } from "./analysis";
 
 const baseSnap = (overrides: Partial<ProfileSnapshot> = {}): ProfileSnapshot => ({
   name: "local",
@@ -32,16 +27,16 @@ describe("isEmptyEnvValue", () => {
 
   it.each([" # TODO", "#TODO", '"" # TODO', "'' # TODO", "`` # TODO"])(
     "detects empty values with inline comments: %s",
-    raw => {
+    (raw) => {
       expect(isEmptyEnvValue(raw)).toBe(true);
-    }
+    },
   );
 
   it.each(['"#"', "'#'", "`#`", '"  "', "'  '", '"#" # TODO', "value # TODO"])(
     "preserves nonempty dotenv values: %s",
-    raw => {
+    (raw) => {
       expect(isEmptyEnvValue(raw)).toBe(false);
-    }
+    },
   );
 });
 
@@ -51,7 +46,7 @@ describe("analyzeProfile", () => {
       baseSnap({
         centralText: "FOO=bar\n",
         rootExampleText: "FOO=\n",
-      })
+      }),
     );
     expect(report.errorCount).toBe(0);
     expect(report.warningCount).toBe(0);
@@ -60,9 +55,9 @@ describe("analyzeProfile", () => {
 
   it.each([" # TODO", '"" # TODO', "'' # TODO"])(
     "fails strict checks for referenced empty values with inline comments: %s",
-    raw => {
+    (raw) => {
       const report = analyzeProfile(
-        baseSnap({ centralText: `FOO=${raw}\n`, rootExampleText: "FOO=\n" })
+        baseSnap({ centralText: `FOO=${raw}\n`, rootExampleText: "FOO=\n" }),
       );
       expect(report.issues).toEqual([
         expect.objectContaining({
@@ -76,18 +71,18 @@ describe("analyzeProfile", () => {
       expect(report.warningCount).toBe(1);
       expect(isCheckPassing(report, false)).toBe(true);
       expect(isCheckPassing(report, true)).toBe(false);
-    }
+    },
   );
 
   it.each(['"#" # TODO', "'#' # TODO", '"  " # TODO'])(
     "passes strict checks for referenced nonempty quoted values: %s",
-    raw => {
+    (raw) => {
       const report = analyzeProfile(
-        baseSnap({ centralText: `FOO=${raw}\n`, rootExampleText: "FOO=\n" })
+        baseSnap({ centralText: `FOO=${raw}\n`, rootExampleText: "FOO=\n" }),
       );
       expect(report.issues).toEqual([]);
       expect(isCheckPassing(report, true)).toBe(true);
-    }
+    },
   );
 
   it("errors on missing central and unresolved placeholders", () => {
@@ -101,9 +96,9 @@ describe("analyzeProfile", () => {
             templateText: "FOO={{FOO}}\nMISSING={{MISSING}}\n",
           },
         ],
-      })
+      }),
     );
-    expect(report.issues.map(i => i.code)).toContain("missing_central");
+    expect(report.issues.map((i) => i.code)).toContain("missing_central");
     expect(report.errorCount).toBeGreaterThan(0);
   });
 
@@ -117,9 +112,9 @@ describe("analyzeProfile", () => {
             templateText: null,
           },
         ],
-      })
+      }),
     );
-    expect(report.issues.some(i => i.code === "missing_app_template")).toBe(true);
+    expect(report.issues.some((i) => i.code === "missing_app_template")).toBe(true);
   });
 
   it("warns on empty referenced values and key drift", () => {
@@ -139,11 +134,11 @@ describe("analyzeProfile", () => {
             templateText: "FOO={{FOO}}\n",
           },
         ],
-      })
+      }),
     );
-    const codes = report.issues.map(i => i.code);
+    const codes = report.issues.map((i) => i.code);
     expect(codes).toContain("empty_value");
-    expect(codes.filter(c => c === "empty_value")).toHaveLength(1);
+    expect(codes.filter((c) => c === "empty_value")).toHaveLength(1);
     expect(codes).toContain("drift_central_key");
     expect(codes).toContain("drift_app_key");
     expect(report.errorCount).toBe(0);
@@ -163,9 +158,9 @@ describe("analyzeProfile", () => {
             templateText: "FOO={{FOO}}\n",
           },
         ],
-      })
+      }),
     );
-    const issue = report.issues.find(i => i.code === "unresolved_placeholder" && i.key === "FOO");
+    const issue = report.issues.find((i) => i.code === "unresolved_placeholder" && i.key === "FOO");
     expect(issue).toMatchObject({
       file: ".envmng.local",
       refs: ["apps/api/.envmng.local"],

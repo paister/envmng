@@ -46,7 +46,7 @@ export const deleteEnv = async ({ root, name, yes }: DeleteOptions): Promise<voi
   if (!yes) {
     const ok = await confirmByTyping(
       name,
-      `\nDelete profile "${name}" permanently?\nType the profile name (${name}) to confirm: `
+      `\nDelete profile "${name}" permanently?\nType the profile name (${name}) to confirm: `,
     );
     if (!ok) throw new AbortedError("Aborted.");
   }

@@ -6,7 +6,11 @@ import { parseEnvFile, upsertEnvKey } from "../core/parse.ts";
 export type UpsertResult = { existed: boolean; created: boolean };
 
 const consumerExampleHeader = (consumerRel: string): string =>
-  [`# ${consumerRel} — template for \`pnpm envmng create <name>\`.`, `# Copies to ${consumerRel}/.envmng.<name>; placeholders filled from root .envmng.<name> on set.`, ""].join("\n");
+  [
+    `# ${consumerRel} — template for \`pnpm envmng create <name>\`.`,
+    `# Copies to ${consumerRel}/.envmng.<name>; placeholders filled from root .envmng.<name> on set.`,
+    "",
+  ].join("\n");
 
 const listConsumerProfileNames = (consumerDir: string): string[] => {
   const names: string[] = [];
@@ -18,7 +22,12 @@ const listConsumerProfileNames = (consumerDir: string): string[] => {
   return names.sort();
 };
 
-export const upsertEnvFile = (path: string, key: string, value: string, createIfMissing: string | null): UpsertResult => {
+export const upsertEnvFile = (
+  path: string,
+  key: string,
+  value: string,
+  createIfMissing: string | null,
+): UpsertResult => {
   let created = false;
   let previous = "";
   if (!existsSync(path)) {
@@ -44,7 +53,10 @@ export const formatUpsertLog = (label: string, result: UpsertResult, key: string
  * Declare new root example keys with empty values; never copy profile values.
  * When the key already exists, leaves the sample value alone.
  */
-export const ensureRootExample = (root: string, key: string): { changed: boolean; message: string } => {
+export const ensureRootExample = (
+  root: string,
+  key: string,
+): { changed: boolean; message: string } => {
   const path = resolve(root, ".env.example");
   if (!existsSync(path)) {
     return { changed: false, message: "skip .env.example (not found)" };
@@ -62,7 +74,11 @@ export const ensureRootExample = (root: string, key: string): { changed: boolean
  * Ensure a consumer's templates declare `KEY={{KEY}}` (.env.example + existing profile templates).
  * `consumerRel` is the path relative to the monorepo root (e.g. `apps/workers`, `services/api`).
  */
-export const ensureConsumerTemplates = (root: string, consumerRel: string, key: string): { changed: boolean; messages: string[] } => {
+export const ensureConsumerTemplates = (
+  root: string,
+  consumerRel: string,
+  key: string,
+): { changed: boolean; messages: string[] } => {
   const consumerDir = resolve(root, consumerRel);
   if (!existsSync(consumerDir)) {
     throw new Error(`Unknown consumer "${consumerRel}"`);

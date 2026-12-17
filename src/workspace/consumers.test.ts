@@ -22,7 +22,10 @@ describe("listConsumerDirs", () => {
     writeFileSync(join(nestedJunk, ".env.example"), "NO={{NO}}\n");
 
     const dirs = listConsumerDirs(root);
-    expect(dirs.map(d => consumerRelPath(root, d)).sort()).toEqual(["apps/api", "services/worker"]);
+    expect(dirs.map((d) => consumerRelPath(root, d)).sort()).toEqual([
+      "apps/api",
+      "services/worker",
+    ]);
   });
 
   it("does not treat the monorepo root as a consumer", () => {

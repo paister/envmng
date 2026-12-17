@@ -16,7 +16,7 @@ describe("applyCheckFixes / check --fix", () => {
     writeFileSync(join(root, "apps/workers/.envmng.local"), "DATABASE_URL={{DATABASE_URL}}\n");
     writeFileSync(
       join(root, "apps/workers/src/index.ts"),
-      `console.log(process.env.NODE_ENV, process.env.DATABASE_URL);\n`
+      `console.log(process.env.NODE_ENV, process.env.DATABASE_URL);\n`,
     );
 
     const { ok, fixed, reports } = checkEnv({
@@ -30,14 +30,14 @@ describe("applyCheckFixes / check --fix", () => {
       includeTests: false,
     });
 
-    expect(fixed.some(l => l.includes("NODE_ENV") && l.includes(".env.example"))).toBe(true);
+    expect(fixed.some((l) => l.includes("NODE_ENV") && l.includes(".env.example"))).toBe(true);
     expect(
-      parseEnvFile(readFileSync(join(root, "apps/workers/.env.example"), "utf8")).get("NODE_ENV")
+      parseEnvFile(readFileSync(join(root, "apps/workers/.env.example"), "utf8")).get("NODE_ENV"),
     ).toBe("{{NODE_ENV}}");
     expect(parseEnvFile(readFileSync(join(root, ".env.example"), "utf8")).has("NODE_ENV")).toBe(
-      true
+      true,
     );
-    expect(reports.every(r => !r.issues.some(i => i.code === "used_missing"))).toBe(true);
+    expect(reports.every((r) => !r.issues.some((i) => i.code === "used_missing"))).toBe(true);
     // NODE_ENV now in example but empty in central → unresolved or empty after placeholder
     expect(ok).toBe(false); // unresolved_placeholder until value is set
   });
@@ -62,11 +62,11 @@ describe("applyCheckFixes / check --fix", () => {
       includeTests: false,
     });
 
-    expect(fixed.some(l => l.includes("API_TOKEN") && l.includes("services/api"))).toBe(true);
+    expect(fixed.some((l) => l.includes("API_TOKEN") && l.includes("services/api"))).toBe(true);
     expect(
-      parseEnvFile(readFileSync(join(root, "services/api/.env.example"), "utf8")).get("API_TOKEN")
+      parseEnvFile(readFileSync(join(root, "services/api/.env.example"), "utf8")).get("API_TOKEN"),
     ).toBe("{{API_TOKEN}}");
-    expect(reports.every(r => !r.issues.some(i => i.code === "used_missing"))).toBe(true);
+    expect(reports.every((r) => !r.issues.some((i) => i.code === "used_missing"))).toBe(true);
   });
 
   it("fills drift_central_key from root example sample", () => {
@@ -91,7 +91,9 @@ describe("applyCheckFixes / check --fix", () => {
 
     const logs = applyCheckFixes(root, [report]);
     expect(logs).toContain("added FOO in .envmng.local");
-    expect(parseEnvFile(readFileSync(join(root, ".envmng.local"), "utf8")).get("FOO")).toBe("sample");
+    expect(parseEnvFile(readFileSync(join(root, ".envmng.local"), "utf8")).get("FOO")).toBe(
+      "sample",
+    );
   });
 });
 
@@ -122,13 +124,13 @@ describe("check --unused", () => {
 
   it("omits declared_unused by default", () => {
     const { reports } = base(fixture(), false);
-    expect(reports.flatMap(r => r.issues).some(i => i.code === "declared_unused")).toBe(false);
+    expect(reports.flatMap((r) => r.issues).some((i) => i.code === "declared_unused")).toBe(false);
   });
 
   it("reports declared_unused with includeUnused", () => {
     const { reports } = base(fixture(), true);
-    const unused = reports.flatMap(r => r.issues).filter(i => i.code === "declared_unused");
-    expect(unused.map(i => i.key)).toContain("ORPHAN");
-    expect(unused.map(i => i.key)).not.toContain("USED");
+    const unused = reports.flatMap((r) => r.issues).filter((i) => i.code === "declared_unused");
+    expect(unused.map((i) => i.key)).toContain("ORPHAN");
+    expect(unused.map((i) => i.key)).not.toContain("USED");
   });
 });

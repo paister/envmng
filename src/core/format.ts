@@ -54,7 +54,7 @@ export const formatEnvFile = (text: string): string => {
   const ending = text.endsWith("\r\n") ? "\r\n" : text.endsWith("\n") ? "\n" : "";
   const body = output.map((part, index) => {
     if (index === output.length - 1) return part.replace(/\r?\n$/, "");
-    return /\n$/.test(part) ? part : `${part}${text.includes("\r\n") ? "\r\n" : "\n"}`;
+    return part.endsWith("\n") ? part : `${part}${text.includes("\r\n") ? "\r\n" : "\n"}`;
   });
   return body.join("") + ending;
 };

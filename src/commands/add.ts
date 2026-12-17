@@ -29,7 +29,13 @@ export type AddInput = {
  * Generated files and the active profile remain unchanged.
  * Consumer templates: edit `.env.example` or use `check --fix`.
  */
-export const addEnvKey = async ({ root, name, key, value, syncProfiles }: AddOptions): Promise<void> => {
+export const addEnvKey = async ({
+  root,
+  name,
+  key,
+  value,
+  syncProfiles,
+}: AddOptions): Promise<void> => {
   assertEnvName(name);
   assertEnvKey(key);
 
@@ -45,7 +51,9 @@ export const addEnvKey = async ({ root, name, key, value, syncProfiles }: AddOpt
   console.log(formatUpsertLog(file, upsertEnvFile(path, key, value, ""), key));
 
   if (syncProfiles) {
-    const others = listExistingProfileNames(root).filter((n) => n !== name && existsSync(resolve(root, namedEnvFile(n))));
+    const others = listExistingProfileNames(root).filter(
+      (n) => n !== name && existsSync(resolve(root, namedEnvFile(n))),
+    );
     for (const other of others) {
       const otherFile = namedEnvFile(other);
       const otherPath = resolve(root, otherFile);
@@ -60,5 +68,7 @@ export const addEnvKey = async ({ root, name, key, value, syncProfiles }: AddOpt
     }
   }
 
-  console.log(`\nProfile updated. To validate and apply: envmng check ${name} && envmng set ${name}`);
+  console.log(
+    `\nProfile updated. To validate and apply: envmng check ${name} && envmng set ${name}`,
+  );
 };

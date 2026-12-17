@@ -18,7 +18,7 @@ export const profileNameFromFilename = (filename: string): string | null => {
 export const assertEnvName = (name: string): void => {
   if (!ENV_NAME_RE.test(name)) {
     throw new Error(
-      `Invalid env name "${name}". Use lowercase letters/digits/_/- (e.g. local, prod, prev).`
+      `Invalid env name "${name}". Use lowercase letters/digits/_/- (e.g. local, prod, prev).`,
     );
   }
   if (name === "example") {

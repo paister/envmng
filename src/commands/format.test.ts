@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 describe("format CLI", () => {
-  it.each(["format", "fmt"])("%s formats root and consumer env files only", async command => {
+  it.each(["format", "fmt"])("%s formats root and consumer env files only", async (command) => {
     const root = mkdtempSync(join(tmpdir(), "envmng-format-"));
     roots.push(root);
     const files = [

@@ -71,7 +71,7 @@ export const initEnv = async ({
 
   console.log(`\nNext:`);
   console.log(
-    `  1. Fill empty keys in .${name}.env  (see warnings above, or: pnpm envmng check ${name})`
+    `  1. Fill empty keys in .${name}.env  (see warnings above, or: pnpm envmng check ${name})`,
   );
   console.log(`  2. pnpm envmng check ${name}${strict ? " --strict" : ""}`);
   if (apply) {
