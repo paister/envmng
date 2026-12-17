@@ -47,17 +47,41 @@ Copies root and consumer `.env.example` files to `.envmng.<name>`, skipping exis
 ## set
 
 ```bash
-pnpm exec envmng set <name>
+pnpm exec envmng set staging --strict --dry-run
+pnpm exec envmng set staging --strict
 ```
 
-Writes the central profile body to root `.env`, renders existing consumer templates into their `.env`, and records `ENV=<name>` in root `.envmng`. Generated files are overwritten. Missing consumer templates are skipped, leaving previous output untouched.
+Prepares the root and all discovered consumer outputs before writing. Changed files are replaced, unchanged files retain their timestamps, and root `.envmng` records the active profile after successful writes. A missing template leaves the existing output in place, potentially from another profile.
 
-**Does not run validation.** Missing placeholder keys become empty strings with warnings; writes still proceed. Run [check](#check) first. Applying `prod` can connect local apps to live infrastructure.
+By default missing templates, unresolved placeholders and empty referenced central values produce warnings. Unresolved placeholders render as empty strings. Use `check` for example drift and source analysis. A filesystem error during writing can leave some files updated.
 
-| Flag              | Effect                                                                    |
-| ----------------- | ------------------------------------------------------------------------- |
-| `--yes`, `-y`     | Skip confirmation for `prod`; required for it without an interactive TTY. |
-| `--verbose`, `-v` | List missing placeholder names per consumer instead of counts.            |
+| Flag | Effect |
+| --- | --- |
+| `--dry-run` | Preview creation (+), updates (~), unchanged files (=) and skips (!). No writes or production prompt. |
+| `--strict` | Fail before writing on any rendering warning. Also returns failure for a preview with warnings. |
+| `--yes`, `-y` | Skip confirmation for `prod`. Required to apply it without a TTY. |
+| `--verbose`, `-v` | Show affected keys instead of counts. Strict mode and previews include keys automatically. |
+
+## run
+
+```bash
+pnpm exec envmng run test -- pnpm test
+pnpm exec envmng run local --app apps/api --strict -- pnpm dev
+```
+
+Starts the executable after `--` directly with its arguments and inherited standard streams. No shell is added. Use a native executable on Windows (batch files require an explicit interpreter). The child exit code is returned. On Unix, envmng forwards SIGINT and SIGTERM to the direct child and reports signal exits as 128 plus the signal number.
+
+By default the command runs at the workspace root with the central profile parsed by dotenv. With `--app`, the command runs in the selected consumer and receives only its rendered assignments from the profile. Missing profiles, missing selected templates and unresolved references prevent execution. Empty referenced central values warn by default. Root execution has no template references to validate.
+
+| Flag | Effect |
+| --- | --- |
+| `--app <path>` | Select a discovered consumer relative to the workspace root. |
+| `--override` | Let profile assignments replace inherited variables, including empty ones. |
+| `--strict` | Reject empty referenced central values. |
+| `--yes`, `-y` | Skip the production prompt for `prod`. |
+| `--verbose`, `-v` | Print execution details and warning keys to stderr without values. |
+
+Use trusted profiles and programs. The child inherits the parent environment, including secrets, and can read existing files or print values. Frameworks may load their own `.env` files. envmng itself writes no files and leaves the active profile unchanged.
 
 ## status
 

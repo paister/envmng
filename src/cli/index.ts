@@ -9,6 +9,7 @@ import { formatEnv } from "../commands/format.ts";
 import { initEnv } from "../commands/init.ts";
 import { removeEnvVar } from "../commands/remove.ts";
 import { showStatus, showDiff } from "../commands/inspect.ts";
+import { runEnv } from "../commands/run.ts";
 import { setEnv } from "../commands/set.ts";
 import { AbortedError } from "../core/errors.ts";
 import { resolveAddInput } from "./add-input.ts";
@@ -28,9 +29,15 @@ const withOptionalName = <T>(y: Argv<T>) =>
   });
 
 /** Wire yargs commands; `root` is the monorepo root. */
-export const runCli = async (root: string, argv: string[] = hideBin(process.argv)): Promise<void> => {
+export const runCli = async (
+  root: string,
+  argv: string[] = hideBin(process.argv),
+): Promise<void> => {
   try {
-    await yargs(argv)
+    // Keep child arguments out of yargs, including numeric strings and nested separators.
+    const separator = argv[0] === "run" ? argv.indexOf("--") : -1;
+    const command = separator < 0 ? [] : argv.slice(separator + 1);
+    await yargs(separator < 0 ? argv : argv.slice(0, separator))
       .scriptName("envmng")
       .usage("$0 <command> [options]")
       .epilogue(
@@ -40,15 +47,24 @@ export const runCli = async (root: string, argv: string[] = hideBin(process.argv
           "Runtime output:   .env / <consumer>/.env",
         ].join("\n"),
       )
-      .command("status", "Check generated files against the active profile", {}, () => showStatus(root))
+      .command("status", "Check generated files against the active profile", {}, () =>
+        showStatus(root),
+      )
       .command(
         "diff [from] [to]",
         "Compare two profiles or use --active to compare disk with expected output",
-        (y) => y
-          .positional("from", { type: "string" })
-          .positional("to", { type: "string" })
-          .option("active", { type: "boolean", describe: "Compare existing .env files with the active profile" })
-          .option("show-values", { type: "boolean", describe: "Print values, including secrets" }),
+        (y) =>
+          y
+            .positional("from", { type: "string" })
+            .positional("to", { type: "string" })
+            .option("active", {
+              type: "boolean",
+              describe: "Compare existing .env files with the active profile",
+            })
+            .option("show-values", {
+              type: "boolean",
+              describe: "Print values, including secrets",
+            }),
         (args) => showDiff(root, args.from, args.to, !!args.active, !!args.showValues),
       )
       .command(
@@ -111,10 +127,51 @@ export const runCli = async (root: string, argv: string[] = hideBin(process.argv
         },
       )
       .command(
+        "run <name>",
+        "Run with profile variables in memory. Put -- before the command",
+        (y) =>
+          withName(y)
+            .option("app", {
+              type: "string",
+              requiresArg: true,
+              describe: "Consumer path relative to the workspace root",
+            })
+            .option("override", { type: "boolean", describe: "Replace inherited variables" })
+            .option("strict", { type: "boolean", describe: "Reject empty referenced values" })
+            .option("yes", { alias: "y", type: "boolean", describe: "Skip prod confirmation" })
+            .option("verbose", {
+              alias: "v",
+              type: "boolean",
+              describe: "Print execution details to stderr",
+            }),
+        async (args) => {
+          process.exitCode = await runEnv(
+            {
+              root,
+              name: String(args.name),
+              app: args.app,
+              override: !!args.override,
+              strict: !!args.strict,
+              yes: !!args.yes,
+              verbose: !!args.verbose,
+            },
+            command,
+          );
+        },
+      )
+      .command(
         "set <name>",
         "Render consumer .envmng.{name} + root .envmng.{name} → .env files",
         (y) =>
           withName(y)
+            .option("dry-run", {
+              type: "boolean",
+              describe: "Preview changes without writing files",
+            })
+            .option("strict", {
+              type: "boolean",
+              describe: "Abort before writing on rendering warnings",
+            })
             .option("yes", {
               alias: "y",
               type: "boolean",
@@ -129,6 +186,8 @@ export const runCli = async (root: string, argv: string[] = hideBin(process.argv
             }),
         async (args) => {
           await setEnv({
+            strict: !!args.strict,
+            dryRun: !!args.dryRun,
             root,
             name: String(args.name),
             yes: Boolean(args.yes),
@@ -156,10 +215,14 @@ export const runCli = async (root: string, argv: string[] = hideBin(process.argv
             .option("sync-profiles", {
               type: "boolean",
               default: false,
-              describe: "Also copy the value to other root .envmng.{name} profiles that lack the key",
+              describe:
+                "Also copy the value to other root .envmng.{name} profiles that lack the key",
             })
             .example("$0 add local --key NODE_ENV --value development", "Root catalogue + profile")
-            .example("$0 add local --key MY_KEY --value 'x' --sync-profiles", "Also sync other profiles")
+            .example(
+              "$0 add local --key MY_KEY --value 'x' --sync-profiles",
+              "Also sync other profiles",
+            )
             .example("$0 add", "Interactive: asks name, key, value"),
         async (args) => {
           const resolved = await resolveAddInput({
@@ -243,7 +306,8 @@ export const runCli = async (root: string, argv: string[] = hideBin(process.argv
             .option("fix", {
               type: "boolean",
               default: false,
-              describe: "Write missing keys into .env.example / drift gaps into profiles (no secret values)",
+              describe:
+                "Write missing keys into .env.example / drift gaps into profiles (no secret values)",
             })
             .option("include-tests", {
               type: "boolean",
@@ -295,7 +359,12 @@ export const runCli = async (root: string, argv: string[] = hideBin(process.argv
         }
 
         const text = msg || (err instanceof Error ? err.message : "");
-        const isUsageError = !err || err.name === "YError" || /Not enough non-option arguments|Missing required argument|Unknown argument|Invalid values|Did you mean/i.test(text);
+        const isUsageError =
+          !err ||
+          err.name === "YError" ||
+          /Not enough non-option arguments|Missing required argument|Unknown argument|Invalid values|Did you mean/i.test(
+            text,
+          );
 
         if (err instanceof Error && !isUsageError) {
           console.error(err.message);

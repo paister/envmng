@@ -1,6 +1,6 @@
 {
   "name": "envmng",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "author": "Marvin Pöperny",
   "description": "Manage central environment profiles and generate per-app .env files from templates.",
