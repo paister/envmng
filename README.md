@@ -55,6 +55,15 @@ Apps load the generated `.env` files with their usual framework or runtime loade
         └── .env                    # DATABASE_URL=postgres://…  (set)
 ```
 
+## Preview or run a profile
+
+```bash
+npx envmng set staging --strict --dry-run
+npx envmng run local --app apps/api -- pnpm dev
+```
+
+Both commands leave generated files and the active profile untouched. With `--app`, envmng adds only the rendered app assignments to the inherited process environment. Existing process variables take precedence unless you pass `--override`.
+
 ## Commands
 
 | Command                        | Purpose                                                 |
@@ -63,6 +72,7 @@ Apps load the generated `.env` files with their usual framework or runtime loade
 | `create <name>`                | Create missing profile files from examples              |
 | `check [name]`                 | Validate one or all profiles and source declarations    |
 | `set <name>`                   | Generate `.env` files from a profile                    |
+| `run <name> -- <command>`       | Run with profile variables in memory, optionally per app |
 | `status`                       | Check generated files against the active profile        |
 | `diff <from> <to>`             | Compare rendered profiles by key, with values hidden    |
 | `diff --active`                | Compare files on disk with the active profile           |
@@ -74,7 +84,7 @@ Run `npx envmng --help` or see the [CLI reference](./docs/cli.md) for options.
 
 ## Safety
 
-envmng writes plaintext files; it is not a secret store. Keep central profiles and generated `.env` files out of Git. `set` does not validate first—run `check` before generating.
+envmng writes plaintext files; it is not a secret store. Keep central profiles and generated `.env` files out of Git. Use `set <name> --strict --dry-run` to preview changes and catch rendering problems. Run `check` for catalogue and source validation.
 
 `add` stores values in the selected root profile and declares new root example keys as `KEY=`; it never activates a profile. Run `check <name> && set <name>` explicitly. Prefer editing private profiles for secrets: command-line values may appear in shell history or process listings. See the [safe variable workflow](./docs/workflows.md#add-a-variable-safely).
 

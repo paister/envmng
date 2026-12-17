@@ -1,67 +1,53 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { confirmProd } from "../interactive/confirm.ts";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { AbortedError } from "../core/errors.ts";
-import { assertEnvName, namedEnvFile } from "../core/names.ts";
-import { parseEnvFile } from "../core/parse.ts";
-import { renderTemplate } from "../core/render.ts";
-import { writeActiveEnv } from "../workspace/config.ts";
-import { consumerRelPath, listConsumerDirs, writeGeneratedEnv } from "../workspace/consumers.ts";
+import { confirmProd } from "../interactive/confirm.ts";
+import { readActiveEnv, writeActiveEnv } from "../workspace/config.ts";
+import { planEnvironment, warnings } from "../workspace/profile.ts";
 
 export type SetOptions = {
   root: string;
   name: string;
   yes: boolean;
   verbose: boolean;
+  strict?: boolean;
+  dryRun?: boolean;
 };
 
-/** Render named profile templates into generated .env files. Throws AbortedError if prod confirm is declined. */
-export const setEnv = async ({ root, name, yes, verbose }: SetOptions): Promise<void> => {
-  assertEnvName(name);
-
-  if (name === "prod" && !yes) {
-    const ok = await confirmProd();
-    if (!ok) throw new AbortedError();
-  }
-
-  const file = namedEnvFile(name);
-  const centralPath = resolve(root, file);
-  if (!existsSync(centralPath)) {
-    throw new Error(`Missing ${file}. Create it with: pnpm envmng create ${name}`);
-  }
-
-  const centralText = readFileSync(centralPath, "utf8");
-  const values = parseEnvFile(centralText);
-
-  writeGeneratedEnv(resolve(root, ".env"), centralText, name, file);
-  console.log(`wrote .env (from ${file})`);
-
-  let rendered = 0;
-  for (const dir of listConsumerDirs(root)) {
-    const templatePath = join(dir, file);
-    if (!existsSync(templatePath)) continue;
-
-    const relDir = consumerRelPath(root, dir);
-    const template = readFileSync(templatePath, "utf8");
-    const { text, missing } = renderTemplate(template, values);
-    writeGeneratedEnv(join(dir, ".env"), text, name, `${relDir}/${file}`);
-    console.log(`wrote ${relDir}/.env`);
-    rendered += 1;
-
-    if (missing.length === 0) continue;
-    if (verbose) {
-      console.warn(`  missing in ${file}: ${missing.join(", ")}`);
-      continue;
+export const setEnv = async ({ root, name, yes, verbose, strict, dryRun }: SetOptions) => {
+  const plan = planEnvironment(root, name);
+  const current = readActiveEnv(root);
+  const counts = { create: 0, update: 0, unchanged: 0, skip: 0 };
+  const symbols = { create: "+", update: "~", unchanged: "=", skip: "!" };
+  if (dryRun) console.log(`Environment preview: ${current ?? "(none)"} -> ${name}`);
+  let hasWarnings = false;
+  for (const target of plan) {
+    const { action, path, existing } = target;
+    counts[action]++;
+    if (dryRun) console.log(`${symbols[action]} ${path}`);
+    const issues = warnings(target, verbose || !!dryRun || !!strict);
+    if (action === "skip")
+      issues.push(
+        existing ? "missing template (existing .env left untouched)" : "missing template",
+      );
+    for (const issue of issues) {
+      hasWarnings = true;
+      console.warn(`${path}: ${issue}`);
     }
-    console.warn(
-      `  ${relDir}: ${missing.length} unresolved {{placeholder}}(s) — re-run with --verbose`
+  }
+  if (dryRun)
+    console.log(
+      `${counts.update} updated, ${counts.create} created, ${counts.unchanged} unchanged, ${counts.skip} skipped. No files written.`,
     );
-  }
+  if (strict && hasWarnings) throw new Error("Environment validation failed. No files written.");
+  if (dryRun) return;
+  if (name === "prod" && !yes && !(await confirmProd())) throw new AbortedError();
 
-  if (rendered === 0) {
-    console.warn(`No consumer ${file} templates found. Run: pnpm envmng create ${name}`);
+  for (const { action, dir, path, content } of plan) {
+    if (content === null || action === "unchanged") continue;
+    writeFileSync(join(dir, ".env"), content, "utf8");
+    console.log(`wrote ${path}`);
   }
-
-  writeActiveEnv(root, name);
-  console.log(`\nActive env: ${name}`);
+  if (current !== name) writeActiveEnv(root, name);
+  console.log(`Active env: ${name}`);
 };

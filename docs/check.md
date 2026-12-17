@@ -70,4 +70,4 @@ This is a text/regex scan, not runtime or dependency analysis:
 
 `check` does not inspect generated `.env`, validate credential formats or validity, contact services, or start applications. It does not require every central value to be non-empty.
 
-If an app still reads old values, run `pnpm exec envmng set <name>` after reviewing the profile, then restart/reload it. `set` does not validate: unresolved placeholders become empty strings with warnings.
+If an app still reads old values, run `pnpm exec envmng set <name>` after reviewing the profile, then restart/reload it. Use `set --strict` to reject unresolved placeholders before writing. By default they become empty strings with warnings.

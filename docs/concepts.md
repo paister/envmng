@@ -35,14 +35,14 @@ Consumer templates accept `{{KEY}}` and `{{ KEY }}`. Names start with a letter o
 - Values come from the selected **root profile**, not examples or other consumers.
 - Substitution inserts raw text, including stored quotes. It is not shell expansion or expression evaluation.
 - Consumers can rename variables: `DB_URL={{DATABASE_URL}}`.
-- Missing keys become empty strings during `set`. Run `check` first to catch them.
+- Missing keys become empty strings during non-strict `set`. Run `check` first to catch them.
 - Root profiles contain concrete values; their contents are copied, not rendered.
 
 Prefer simple `KEY=value` assignments. See the [parser limits](./library.md#parseenvfiletext) before relying on advanced dotenv syntax.
 
 ## Names and discovery
 
-Profile names match `^[a-z][a-z0-9_-]*$`; `example` is reserved. Use `.envmng.local`, not `.env.local`. Only the exact name `prod` triggers the production confirmation in `set`.
+Profile names match `^[a-z][a-z0-9_-]*$`; `example` is reserved. Use `.envmng.local`, not `.env.local`. Only the exact name `prod` triggers the production confirmation in `set` and `run`.
 
 The CLI searches upward from the working directory for `pnpm-workspace.yaml` or `turbo.json`. Without a marker, it uses the working directory.
 
