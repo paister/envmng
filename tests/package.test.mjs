@@ -2,13 +2,21 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 
 const run = (label, command, args, cwd, env, timeout = 15_000) => {
+  // Windows supplies npm and package binaries as batch shims.
+  if (process.platform === "win32" && command === "npm") {
+    args = [join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js"), ...args];
+    command = process.execPath;
+  } else if (process.platform === "win32" && command !== process.execPath) {
+    args = ["/d", "/c", "node_modules\\.bin\\envmng.cmd", ...args];
+    command = "cmd.exe";
+  }
   const result = spawnSync(command, args, {
     cwd,
     env,
@@ -76,7 +84,12 @@ test(
       [...files.keys()].some((path) => /^docs\/.+\.md$/.test(path)),
       "tarball must include documentation",
     );
-    assert.equal(files.get("dist/envmng.mjs").mode & 0o111, 0o111, "packed CLI must be executable");
+    if (process.platform !== "win32")
+      assert.equal(
+        files.get("dist/envmng.mjs").mode & 0o111,
+        0o111,
+        "packed CLI must be executable",
+      );
     for (const path of files.keys()) {
       const segments = path.split("/");
       assert.ok(

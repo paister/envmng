@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   statSync,
+  symlinkSync,
   utimesSync,
   mkdirSync,
   mkdtempSync,
@@ -30,8 +31,8 @@ const run = (cwd, ...args) => {
   return result.stdout;
 };
 
-const fixture = (t) => {
-  const root = mkdtempSync(join(realpathSync(tmpdir()), "envmng-cli-"));
+const fixture = (t, parent = tmpdir()) => {
+  const root = mkdtempSync(join(realpathSync(parent), "envmng-cli-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 };
@@ -325,4 +326,16 @@ test("init, check and status agree on generated profiles", (t) => {
   assert.match(readFileSync(join(api, ".env"), "utf8"), /PORT=3000/);
   assert.match(run(root, "status"), /0 files need attention/);
   assert.match(run(root, "diff", "--active"), /No differences/);
+});
+
+test("run uses the physical working directory under a linked temp directory", (t) => {
+  const parent = fixture(t);
+  const target = join(parent, "physical");
+  const link = join(parent, "alias");
+  mkdirSync(target);
+  symlinkSync(target, link, process.platform === "win32" ? "junction" : "dir");
+  const root = fixture(t, link);
+  writeFileSync(join(root, ".envmng.local"), "PORT=3000");
+  const cwd = run(root, "run", "local", "--", process.execPath, "-p", "process.cwd()");
+  assert.equal(cwd.trim(), root);
 });

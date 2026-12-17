@@ -15,7 +15,12 @@ pnpm run test:package
 
 `build` generates the CLI, library, and declarations in `dist/`. `test:cli` tests the compiled CLI against temporary repositories. `test:package` packs and installs the actual tarball into an isolated npm project, checking its binary and library exports; it needs access to the npm registry.
 
-`pnpm run validate` combines type checking, unit tests, and CLI smoke tests. GitHub CI runs validation and the package installation test on Node.js 22.12 and 24.
+`pnpm run validate` combines type checking, unit tests, and CLI smoke tests. GitHub CI runs validation and the package installation test on Ubuntu (Node.js 22.12, 24 and 26), macOS and Windows (Node.js 24). The Ubuntu Node.js 24 job also runs the following checks.
+
+```bash
+pnpm exec vp fmt --check src tests scripts vite.config.ts
+pnpm exec vp lint --deny-warnings src tests scripts vite.config.ts
+```
 
 ## Package
 
