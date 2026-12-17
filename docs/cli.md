@@ -59,6 +59,30 @@ Writes the central profile body to root `.env`, renders existing consumer templa
 | `--yes`, `-y`     | Skip confirmation for `prod`; required for it without an interactive TTY. |
 | `--verbose`, `-v` | List missing placeholder names per consumer instead of counts.            |
 
+## status
+
+```bash
+pnpm exec envmng status
+```
+
+Reads the active profile from root `.envmng` and checks the root and each consumer against the exact output of `set`, including headers and whitespace. Reports missing files, outdated content and missing templates. An existing file without a template may still contain values from another profile. Use `check` separately to validate the profile.
+
+## diff
+
+```bash
+pnpm exec envmng diff local staging
+pnpm exec envmng diff --active
+pnpm exec envmng diff local staging --show-values
+```
+
+Compare the root and rendered consumer assignments from left to right. The symbols `+`, `-` and `~` mark added, removed and changed keys. Profile comparisons use parsed dotenv values, ignoring comments, ordering and equivalent quoting. A template present on only one side is flagged even if empty.
+
+With `--active`, compare current files on disk to what running `set` again would produce. This also reports content-only changes and skipped files. Omit both profile names in this mode.
+
+Values stay hidden unless you pass `--show-values`, which can expose secrets in terminal or CI logs.
+
+Both commands are read-only and exit successfully even when differences are found. Missing required root profiles, missing active state when needed and invalid arguments cause exit code 1.
+
 ## add
 
 ```bash

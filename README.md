@@ -63,6 +63,9 @@ Apps load the generated `.env` files with their usual framework or runtime loade
 | `create <name>`                | Create missing profile files from examples              |
 | `check [name]`                 | Validate one or all profiles and source declarations    |
 | `set <name>`                   | Generate `.env` files from a profile                    |
+| `status`                       | Check generated files against the active profile        |
+| `diff <from> <to>`             | Compare rendered profiles by key, with values hidden    |
+| `diff --active`                | Compare files on disk with the active profile           |
 | `add [name]` / `remove <name>` | Manage central values                                   |
 | `format`                       | Sort assignments within comment groups                  |
 | `delete <name>`                | Delete profile files                                    |

@@ -8,6 +8,7 @@ import { deleteEnv } from "../commands/delete.ts";
 import { formatEnv } from "../commands/format.ts";
 import { initEnv } from "../commands/init.ts";
 import { removeEnvVar } from "../commands/remove.ts";
+import { showStatus, showDiff } from "../commands/inspect.ts";
 import { setEnv } from "../commands/set.ts";
 import { AbortedError } from "../core/errors.ts";
 import { resolveAddInput } from "./add-input.ts";
@@ -38,6 +39,17 @@ export const runCli = async (root: string, argv: string[] = hideBin(process.argv
           "Consumer templates: <dir>/.envmng.{name}             (dirs with .env.example, {{VAR}})",
           "Runtime output:   .env / <consumer>/.env",
         ].join("\n"),
+      )
+      .command("status", "Check generated files against the active profile", {}, () => showStatus(root))
+      .command(
+        "diff [from] [to]",
+        "Compare two profiles or use --active to compare disk with expected output",
+        (y) => y
+          .positional("from", { type: "string" })
+          .positional("to", { type: "string" })
+          .option("active", { type: "boolean", describe: "Compare existing .env files with the active profile" })
+          .option("show-values", { type: "boolean", describe: "Print values, including secrets" }),
+        (args) => showDiff(root, args.from, args.to, !!args.active, !!args.showValues),
       )
       .command(
         "init [name]",

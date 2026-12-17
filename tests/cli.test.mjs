@@ -73,3 +73,54 @@ for (const marker of ["pnpm-workspace.yaml", "turbo.json"]) {
     assert.match(readFileSync(join(consumer, ".env"), "utf8"), /^CLI_TEST_VALUE=sample$/m);
   });
 }
+
+test("status and active diff inspect generated files without updating them", (t) => {
+  const root = fixture(t);
+  const app = join(root, "web");
+  mkdirSync(app);
+  writeFileSync(join(app, ".env.example"), "URL={{HOST}}");
+  writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}");
+  writeFileSync(join(root, ".envmng.local"), "HOST=private-host");
+  run(root, "set", "local");
+  assert.match(run(root, "status"), /web\/.env  up to date/);
+  assert.match(run(root, "diff", "--active"), /No differences/);
+  writeFileSync(join(root, ".envmng.local"), "HOST=updated-host");
+  assert.match(run(root, "status"), /web\/.env  outdated/);
+  const diff = run(root, "diff", "--active");
+  assert.match(diff, /~ HOST[\s\S]*web\/.env\s+~ URL/);
+  assert.doesNotMatch(diff, /private-host|updated-host/);
+  assert.match(readFileSync(join(app, ".env"), "utf8"), /private-host/);
+  rmSync(join(root, ".env"));
+  rmSync(join(app, ".envmng.local"));
+  assert.match(run(root, "status"), /missing .env[\s\S]*missing template/);
+  assert.match(run(root, "diff", "--active"), /missing template/);
+});
+
+test("profile diff compares rendered values and only reveals values on request", (t) => {
+  const root = fixture(t);
+  mkdirSync(join(root, "api"));
+  writeFileSync(join(root, "api/.env.example"), "");
+  writeFileSync(join(root, "api/.envmng.local"), "URL={{HOST}}");
+  writeFileSync(join(root, "api/.envmng.prod"), "URL={{HOST}}");
+  writeFileSync(join(root, ".envmng.local"), "HOST=private-host\nOLD=\nSAME='value'");
+  writeFileSync(join(root, ".envmng.prod"), "HOST=new-host\nNEW=\nSAME=value");
+  const diff = run(root, "diff", "local", "prod");
+  assert.match(diff, /~ HOST\s+\+ NEW\s+- OLD\s+api\/.env\s+~ URL/);
+  assert.doesNotMatch(diff, /private-host|new-host|SAME/);
+  assert.match(run(root, "diff", "local", "prod", "--show-values"), /"private-host" -> "new-host"/);
+});
+
+test("inspection rejects missing state, invalid profiles and ambiguous arguments", (t) => {
+  const root = fixture(t);
+  for (const args of [
+    ["status"],
+    ["diff", "--active"],
+    ["diff", "local"],
+    ["diff", "local", "--active"],
+    ["diff", "../invalid", "prod"],
+  ]) {
+    const result = spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /No active profile|Use envmng diff|Invalid env name/);
+  }
+});
