@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { parse } from "dotenv";
 import { listConsumerDirs } from "../../infrastructure/workspace/consumers.ts";
-import { loadProfile } from "./profile.ts";
+import { checkProfileSchema, loadProfile } from "./profile.ts";
 export type RunOptions = {
   root: string;
   name: string;
@@ -42,5 +42,6 @@ export const prepareRun = ({ root, name, app, override }: RunOptions) => {
     count: variables.length,
     missing: target.missing,
     empty: target.empty,
+    schema: checkProfileSchema(root, name),
   };
 };

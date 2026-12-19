@@ -1,8 +1,10 @@
 import { join } from "node:path";
 import { assertEnvKey, parseEnvFile } from "../core/parse.ts";
 import { collectPlaceholders } from "../core/render.ts";
+import { describeType, parseEnvSchema } from "../core/schema.ts";
 import { consumerRelPath } from "../../infrastructure/workspace/consumers.ts";
 import { isEmptyEnvValue } from "../check/analysis.ts";
+import { SUPPORTED_TYPES } from "../check/schema.ts";
 import { openWorkspace } from "../../infrastructure/workspace/snapshot.ts";
 import {
   collectUsedEnvKeys,
@@ -39,13 +41,14 @@ export const dependencyIndex = (root: string) => {
       }
     }
   }
-  return { profiles, consumers, entries };
+  return { profiles, consumers, entries, rootExampleText };
 };
 
 export const inspectKey = (root: string, key: string, includeTests = false) => {
   assertEnvKey(key);
-  const { profiles, entries } = dependencyIndex(root);
+  const { profiles, entries, rootExampleText } = dependencyIndex(root);
   const item = entries.get(key);
+  const spec = parseEnvSchema(rootExampleText).items.get(key);
   const links = item?.links ?? [];
   const apps = new Map<string, Set<string>>();
   for (const { consumer, localKey } of links) {
@@ -68,6 +71,18 @@ export const inspectKey = (root: string, key: string, includeTests = false) => {
       profile,
       state: item?.states.get(profile) ?? "missing",
     })),
+    schema: spec
+      ? {
+          description: spec.description,
+          required: spec.required,
+          sensitive: spec.sensitive,
+          type: spec.type ? describeType(spec.type) : null,
+          typeChecked: !!spec.type && SUPPORTED_TYPES.includes(spec.type.name),
+          example: spec.example,
+          docs: spec.docs,
+          deprecated: spec.deprecated,
+        }
+      : null,
     links,
     sources,
     impact: {

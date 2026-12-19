@@ -27,13 +27,65 @@ Errors always fail; warnings fail only in strict mode.
 | `missing_app_template`   | Error   | Run `pnpm exec envmng create <name>` to copy missing templates without replacing existing files.                                                                                           |
 | `unresolved_placeholder` | Error   | Add the referenced key to the central profile, or correct/remove the consumer placeholder.                                                                                                 |
 | `used_missing`           | Error   | Source uses a key absent from the consumer example. Confirm the runtime contract, declare `KEY={{KEY}}` in the example and profile templates (or use repairs), then supply central values. |
+| `required_empty`         | Error   | A key marked `@required` in the root `.env.example` is missing or empty in the central profile. Fill it, or mark the key `@optional`.                                                      |
+| `invalid_type`           | Error   | A central value does not match its `@type` rule. Run with `-v` to see the rule, then correct the value or the schema. The value itself is never printed.                                   |
 | `empty_value`            | Warning | A central value referenced by a consumer placeholder is blank, `""`, or `''`. Fill it or confirm the empty value is intentional.                                                           |
 | `drift_central_key`      | Warning | Add the missing root example key to the central profile with an appropriate value. Repairs copy the sample.                                                                                |
 | `drift_app_key`          | Warning | Add the missing consumer example assignment to its profile template. Repairs copy the example value.                                                                                       |
 | `missing_root_example`   | Warning | Restore a root catalogue with empty/safe samples. Central drift cannot be checked; creation requires this file.                                                                            |
+| `deprecated_key`         | Warning | A key marked `@deprecated` is still referenced by a consumer template. Move templates to the replacement key named in the message.                                                        |
+| `invalid_schema`         | Warning | Decorators in the root `.env.example` cannot be read (syntax error) or applied (for example an invalid `matches` pattern). The affected checks are skipped; fix the schema.               |
 | `declared_unused`        | Warning | **Opt-in** (`--unused`). Check dynamic access, shared packages, and external configuration before removing a declaration; detection is not proof that a key is unused.                     |
 
 Drift compares key presence, not values, and ignores extra profile keys. Empty-value warnings cover referenced central keys only—not every central value or literal consumer assignment. See the [CLI reference](./cli.md#check) for expanded diagnostic output and source-only exclusions.
+
+## Describe keys with `@env-spec` decorators
+
+The root `.env.example` can carry a schema in [`@env-spec`](https://varlock.dev/env-spec/overview/) comments, the format used by varlock. Comments directly above a key describe it; decorators start with `@`. A header block, separated by `# ---` or a blank line, sets defaults for the whole file.
+
+```dotenv
+# @defaultRequired=false
+# ---
+
+# Connection string for the main database
+# @required @type=url @docs(https://example.test/database)
+DATABASE_URL=
+
+# @type=port(min=1024) @example=3000
+PORT=
+
+# @type=enum(debug, info, warn, error)
+LOG_LEVEL=
+
+# @deprecated="use DATABASE_URL"
+DB_HOST=
+```
+
+envmng validates the selected central profile against these decorators. Consumer templates and generated files are not checked separately: they receive their values from the central profile.
+
+| Decorator | Effect in envmng |
+| --- | --- |
+| `@required`, `@optional` | `required_empty` when a required value is missing or empty. Keys are optional unless the header sets `@defaultRequired`. |
+| `@type=…` | `invalid_type` when a non-empty value fails the rule. Empty values are only checked by `@required`. |
+| `@sensitive`, `@public` | Recorded for `inspect`. Header default: `@defaultSensitive`. envmng never prints values either way. |
+| `@deprecated`, `@deprecated="message"` | `deprecated_key` while a consumer template still references the key. |
+| `@example`, `@docs(…)` | Shown by `inspect`. |
+
+Supported types and options:
+
+| Type | Options | Accepts |
+| --- | --- | --- |
+| `string` | `minLength`, `maxLength`, `startsWith`, `endsWith`, `matches` (regular expression) | Any text |
+| `number` | `min`, `max`, `isInt` | Decimal numbers, optionally with exponent |
+| `boolean` | | `true`, `false`, `1`, `0`, `yes`, `no`, `on`, `off` (any case) |
+| `url` | | Absolute URLs with any scheme, such as `https://…` or `postgres://…` |
+| `email` | | Addresses of the form `name@domain.tld` |
+| `port` | `min`, `max` | Integers from 0 to 65535 |
+| `enum` | members as arguments | Exactly one of the listed members |
+
+Values are decoded the way dotenv loads them, so quotes and inline comments are removed before validation. Other decorators and types from varlock, such as `@type=uuid`, `@import` or function values like `varlock(…)`, are accepted without effect, so an existing varlock schema still loads. `inspect` marks such types as not checked.
+
+Schema findings appear in `check`. `set`, `watch` and `run` evaluate them too: `set --strict` and `run --strict` refuse to proceed on any finding, `watch` blocks on errors, and a plain `set` or `run` prints them as warnings.
 
 ## Apply repairs with `--fix`
 
@@ -70,6 +122,6 @@ This is a text/regex scan, not runtime or dependency analysis:
 
 ## What a passing check does not guarantee
 
-`check` does not inspect generated `.env`, validate credential formats or validity, contact services, or start applications. It does not require every central value to be non-empty.
+`check` does not inspect generated `.env`, validate credentials beyond the declared `@type` rules, contact services, or start applications. It does not require every central value to be non-empty.
 
 If an app still reads old values, run `pnpm exec envmng set <name>` after reviewing the profile, then restart/reload it. Use `set --strict` to reject unresolved placeholders before writing. By default they become empty strings with warnings.

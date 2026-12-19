@@ -65,7 +65,11 @@ export const runCli = async (
       .command(
         "switch",
         "Choose a profile interactively, preview and confirm activation",
-        (y) => y.option("strict", { type: "boolean", describe: "Reject rendering warnings" }),
+        (y) =>
+          y.option("strict", {
+            type: "boolean",
+            describe: "Reject rendering warnings and schema findings",
+          }),
         (args) => switchProfile(root, !!args.strict),
       )
       .command(
@@ -77,7 +81,10 @@ export const runCli = async (
               type: "string",
               describe: "Profile to watch (default: active profile)",
             })
-            .option("strict", { type: "boolean", describe: "Reject empty referenced values" })
+            .option("strict", {
+              type: "boolean",
+              describe: "Reject empty referenced values and schema warnings",
+            })
             .option("verbose", {
               type: "boolean",
               alias: "v",
@@ -215,7 +222,10 @@ export const runCli = async (
               describe: "Consumer path relative to the workspace root",
             })
             .option("override", { type: "boolean", describe: "Replace inherited variables" })
-            .option("strict", { type: "boolean", describe: "Reject empty referenced values" })
+            .option("strict", {
+              type: "boolean",
+              describe: "Reject empty referenced values and schema findings",
+            })
             .option("yes", { alias: "y", type: "boolean", describe: "Skip prod confirmation" })
             .option("verbose", {
               alias: "v",
@@ -248,7 +258,7 @@ export const runCli = async (
             })
             .option("strict", {
               type: "boolean",
-              describe: "Abort before writing on rendering warnings",
+              describe: "Abort before writing on rendering warnings or schema findings",
             })
             .option("yes", {
               alias: "y",
@@ -363,7 +373,7 @@ export const runCli = async (
             .option("strict", {
               type: "boolean",
               default: false,
-              describe: "Treat warnings (empty values, key drift, …) as failures",
+              describe: "Treat warnings (empty values, key drift, schema, …) as failures",
             })
             .option("verbose", {
               alias: "v",

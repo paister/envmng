@@ -562,3 +562,63 @@ test("watch --strict rejects empty values and default watch still requires compl
   for (const path of [".env", ".envmng", "web/.env"])
     assert.equal(existsSync(join(root, path)), false);
 });
+
+test("@env-spec decorators validate values in check, set, watch and run without exposing them", (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(
+    join(root, ".env.example"),
+    [
+      "# Public host name",
+      "# @required @type=url @docs(https://example.test/host)",
+      "HOST=",
+      "# @type=port",
+      "PORT=",
+      '# @deprecated="use HOST"',
+      "LEGACY=",
+    ].join("\n"),
+  );
+  writeFileSync(join(root, ".envmng.local"), "HOST=private host\nPORT=private-port\nLEGACY=x\n");
+  writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}\nOLD={{LEGACY}}");
+
+  const checked = executeCli(root, ["check", "local", "--no-source", "--json"], 1);
+  assert.doesNotMatch(checked.stdout, /private/);
+  const issues = JSON.parse(checked.stdout).reports[0].issues;
+  assert.deepEqual(
+    issues.map((issue) => `${issue.severity}:${issue.code}:${issue.key}`),
+    ["error:invalid_type:HOST", "warning:deprecated_key:LEGACY", "error:invalid_type:PORT"],
+  );
+  assert.match(
+    executeCli(root, ["check", "local", "--no-source"], 1).stdout,
+    /does not match @type/,
+  );
+
+  const strict = executeCli(root, ["set", "local", "--strict"], 1);
+  assert.match(strict.stderr, /HOST in \.envmng\.local is not a valid url/);
+  assert.doesNotMatch(strict.stdout + strict.stderr, /private/);
+  assert.equal(existsSync(join(root, ".env")), false);
+  assert.match(executeCli(root, ["watch", "local", "--yes"], 1).stderr, /not a valid port/);
+  assert.equal(existsSync(join(root, ".env")), false);
+  executeCli(root, ["run", "local", "--strict", "--", process.execPath, "-e", ""], 1);
+
+  const relaxed = executeCli(root, ["set", "local"]);
+  assert.match(relaxed.stderr, /not a valid url/);
+  assert.equal(existsSync(join(root, ".env")), true);
+
+  const inspected = JSON.parse(run(root, "inspect", "HOST", "--json")).schema;
+  assert.deepEqual(inspected, {
+    description: "Public host name",
+    required: true,
+    sensitive: false,
+    type: "url",
+    typeChecked: true,
+    example: null,
+    docs: ["https://example.test/host"],
+    deprecated: null,
+  });
+  assert.match(run(root, "inspect", "HOST"), /Schema\n {2}Public host name\n {2}url {2}required/);
+
+  writeFileSync(join(root, ".envmng.local"), "HOST=https://example.test\nPORT=8080\nLEGACY=\n");
+  writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}");
+  run(root, "check", "local", "--no-source", "--strict");
+  run(root, "set", "local", "--strict");
+});

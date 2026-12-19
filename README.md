@@ -59,6 +59,24 @@ Apps load the generated `.env` files with their usual framework or runtime loade
 
 Run `npx envmng watch local` to activate the profile and regenerate changed files as you edit profiles and templates. Missing templates or keys block updates. Empty values warn and are written unless you pass `--strict`. The [watch log](docs/cli.md#watch) groups warnings by application and timestamps each refresh. Use `--verbose` for key names and unchanged paths. Switching profiles stops the watcher. Restart apps that only read their environment at startup.
 
+## Validate values with a schema
+
+Describe keys in the root `.env.example` with [`@env-spec`](https://varlock.dev/env-spec/overview/) comments, the format used by varlock. `check` then reports missing required values and values that do not match their type, without printing them.
+
+```dotenv
+# Connection string for the main database
+# @required @type=url
+DATABASE_URL=
+
+# @type=port @example=3000
+PORT=
+
+# @deprecated="use DATABASE_URL"
+DB_HOST=
+```
+
+`set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. See [schema decorators](./docs/check.md#describe-keys-with-env-spec-decorators) for supported types and options.
+
 ## Preview or run a profile
 
 ```bash
@@ -76,7 +94,7 @@ Both commands leave generated files and the active profile untouched. With `--ap
 | Which profile name should my script use? | `envmng current` |
 | How can I preview and confirm a profile interactively? | `envmng switch` |
 | How can I keep generated files in sync while editing? | `envmng watch local` |
-| What's wrong with my profiles or declarations? | `envmng check` |
+| What's wrong with my profiles, declarations or schema rules? | `envmng check` |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
 | Where does a central variable reach my code? | `envmng inspect DATABASE_URL` |

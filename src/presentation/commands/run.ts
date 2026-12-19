@@ -8,8 +8,10 @@ export const runEnv = async (options: RunOptions, command: string[]) => {
   const { name, app, strict, verbose, yes } = options;
   const target = prepareRun(options);
   const { cwd, env, overridden, count } = target;
-  const issues = warnings(target, verbose);
-  if (target.missing.length || (strict && issues.length)) throw new Error(issues.join("\n"));
+  const issues = [...warnings(target, verbose), ...target.schema.map((issue) => issue.message)];
+  const invalid = target.schema.some((issue) => issue.severity === "error");
+  if (target.missing.length || (strict && (issues.length || invalid)))
+    throw new Error(issues.join("\n"));
   for (const issue of issues) console.warn(issue);
 
   if (

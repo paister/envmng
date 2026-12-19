@@ -86,7 +86,7 @@ pnpm exec envmng watch
 
 Starts by activating the selected profile, which can overwrite generated files. Empty referenced values such as `PORT=` warn and render as empty by default. Use `--strict` to reject them, or `--verbose` (`-v`) to see affected keys instead of counts. Initial validation failures exit before watching. For `prod`, confirm once at startup or pass `--yes` (`-y`). Subsequent valid saves update files automatically without further confirmation.
 
-The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates and unresolved placeholders always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
+The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates, unresolved placeholders and [schema](./check.md#describe-keys-with-env-spec-decorators) errors always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
 
 At startup, the summary counts consumer applications and distinct central variables. The warning counts applications with at least one empty reference. For example, saving a template produces the following output.
 
@@ -119,12 +119,12 @@ pnpm exec envmng set staging --strict
 
 Prepares the root and all discovered consumer outputs before writing. Changed files are replaced, unchanged files retain their timestamps, and root `.envmng` records the active profile after successful writes. A missing template leaves the existing output in place, potentially from another profile.
 
-By default missing templates, unresolved placeholders and empty referenced central values produce warnings. Unresolved placeholders render as empty strings. Use `check` for example drift and source analysis. A filesystem error during writing can leave some files updated.
+By default missing templates, unresolved placeholders, empty referenced central values and [schema findings](./check.md#describe-keys-with-env-spec-decorators) produce warnings. Unresolved placeholders render as empty strings. Use `check` for example drift and source analysis. A filesystem error during writing can leave some files updated.
 
 | Flag | Effect |
 | --- | --- |
 | `--dry-run` | Preview creation (+), updates (~), unchanged files (=) and skips (!). No writes or production prompt. |
-| `--strict` | Fail before writing on any rendering warning. Also returns failure for a preview with warnings. |
+| `--strict` | Fail before writing on any rendering warning or schema finding. Also returns failure for a preview with warnings. |
 | `--yes`, `-y` | Skip confirmation for `prod`. Required to apply it without a TTY. |
 | `--verbose`, `-v` | Show affected keys instead of counts. Strict mode and previews include keys automatically. |
 
@@ -143,7 +143,7 @@ By default the command runs at the workspace root with the central profile parse
 | --- | --- |
 | `--app <path>` | Select a discovered consumer relative to the workspace root. |
 | `--override` | Let profile assignments replace inherited variables, including empty ones. |
-| `--strict` | Reject empty referenced central values. |
+| `--strict` | Reject empty referenced central values and any schema finding. Schema errors print as warnings otherwise. |
 | `--yes`, `-y` | Skip the production prompt for `prod`. |
 | `--verbose`, `-v` | Print execution details and warning keys to stderr without values. |
 
@@ -168,6 +168,8 @@ Static references
   apps/worker/src/db.ts:12:1  DB_CONNECTION
 Impact: 1 app, 1 template, 1 source reference
 ```
+
+When the root `.env.example` describes the key with [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators), a `Schema` block lists its description, type, required and sensitive flags, example, documentation links and deprecation.
 
 Use the central name as the argument. Each link identifies the profile, consumer and local assignment. Multiple placeholders in a value can link the same assignment to different central keys. Repeated references to one key in that assignment count once. Counts cover distinct consumers, template files and static accesses. A source location shared by several profiles counts once. Paths start at the workspace root. Line and column numbers start at one and point to the beginning of the access.
 
@@ -195,7 +197,7 @@ Append `--json` to any command below for one JSON document on stdout. Reports om
 | `check` | `ok`, `reports` with issues and counts, and `fixed` with repair messages. With no discovered profiles, `error` explains the failure. |
 | `status` | `profile`, `pending`, and `files` with path, existence flag and planned action |
 | `diff` | `from`, `to`, and `files` with optional notes and per-key changes (+, - or ~). Incompatible with `--show-values`. |
-| `inspect` | `key`, `found`, `profiles`, `links`, `sources` and `impact` |
+| `inspect` | `key`, `found`, `profiles`, `schema`, `links`, `sources` and `impact`. `schema` is null without a root example entry; otherwise it has `description`, `required`, `sensitive`, `type`, `typeChecked`, `example`, `docs` and `deprecated`. |
 | `matrix` | `mode`, `columns` and `rows`. Each row has a key and cells in column order. Cells are `referenced` or `none` for apps and `set`, `empty` or `missing` for profiles. |
 
 ```bash

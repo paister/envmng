@@ -166,6 +166,9 @@ importers:
 
   .:
     dependencies:
+      '@env-spec/parser':
+        specifier: ~0.6.4
+        version: 0.6.4
       dotenv:
         specifier: ^16.6.1
         version: 16.6.1
@@ -202,6 +205,10 @@ packages:
 
   '@blazediff/core@1.10.0':
     resolution: {integrity: sha512-AOQff0zgR7cGsZL+4E7hVkmujoPUpm0J9xzWGWZj5wCjd3gmxESXAPfKyuzs93VdpQNFhHlBhfOjrcZ+XTERtQ==}
+
+  '@env-spec/parser@0.6.4':
+    resolution: {integrity: sha512-+3dkj0W/mzEfVJXuSNbOPeZ9Bsxt88QFBCuiY/uFIM0gkY6sXP1gW8NHk5dTRfde5VKiC6snR/x5gPV6b6a0RA==}
+    engines: {node: '>=22'}
 
   '@jridgewell/resolve-uri@3.1.2':
     resolution: {integrity: sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==}
@@ -1175,6 +1182,8 @@ snapshots:
   '@babel/runtime@7.29.10': {}
 
   '@blazediff/core@1.10.0': {}
+
+  '@env-spec/parser@0.6.4': {}
 
   '@jridgewell/resolve-uri@3.1.2': {}
 

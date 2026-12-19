@@ -1,0 +1,121 @@
+import { parseEnvSpecDotEnvFile } from "@env-spec/parser";
+
+/** A `@type` decorator: a data type name plus its options, as written in the schema. */
+export type SchemaType = {
+  name: string;
+  /** Named options such as `minLength=5`. */
+  options: Record<string, unknown>;
+  /** Positional arguments such as enum members. */
+  args: unknown[];
+};
+
+export type SchemaItem = {
+  key: string;
+  description: string;
+  required: boolean;
+  sensitive: boolean;
+  type: SchemaType | null;
+  example: string | null;
+  docs: string[];
+  /** `true` for a bare `@deprecated`, a message for `@deprecated="…"`, otherwise null. */
+  deprecated: string | true | null;
+};
+
+export type EnvSchema = {
+  items: Map<string, SchemaItem>;
+  /** Syntax problem that prevented reading decorators; never contains file contents. */
+  error: string | null;
+};
+
+/** Compact label such as `string(startsWith=sk_)` or `enum(dev, prod)`. */
+export const describeType = ({ name, options, args }: SchemaType): string => {
+  const parts = [
+    ...args.map(String),
+    ...Object.entries(options).map(([key, value]) => `${key}=${String(value)}`),
+  ];
+  return parts.length ? `${name}(${parts.join(", ")})` : name;
+};
+
+type Decorator = { name: string; simplifiedValue: unknown; value?: unknown };
+
+const EMPTY: EnvSchema = { items: new Map(), error: null };
+
+const flag = (decorator: Decorator | undefined, fallback: boolean): boolean => {
+  if (!decorator) return fallback;
+  const value = decorator.simplifiedValue;
+  return typeof value === "boolean" ? value : fallback;
+};
+
+const text = (decorator: Decorator | undefined): string | null => {
+  const value = decorator?.simplifiedValue;
+  return value === undefined || value === null || typeof value === "boolean" ? null : String(value);
+};
+
+const typeOf = (decorator: Decorator | undefined): SchemaType | null => {
+  if (!decorator?.value) return null;
+  const value = decorator.value as { name?: unknown; simplifiedArgs?: unknown };
+  if (typeof value.name === "string" && "simplifiedArgs" in value) {
+    const args = value.simplifiedArgs;
+    return Array.isArray(args)
+      ? { name: value.name, options: {}, args }
+      : { name: value.name, options: (args ?? {}) as Record<string, unknown>, args: [] };
+  }
+  const name = text(decorator);
+  return name ? { name, options: {}, args: [] } : null;
+};
+
+const docsOf = (decorators: Decorator[]): string[] =>
+  decorators
+    .filter((decorator) => decorator.name === "docs" || decorator.name === "docsUrl")
+    .flatMap((decorator) => {
+      const args = (decorator.value as { simplifiedValues?: unknown } | undefined)
+        ?.simplifiedValues;
+      if (Array.isArray(args)) return [args.map(String).join(" ")];
+      const value = text(decorator);
+      return value ? [value] : [];
+    });
+
+/**
+ * Read `@env-spec` decorators from a schema file (envmng uses the root `.env.example`).
+ * Only decorator comments are interpreted; assignment values are left to `parseEnvFile`.
+ * Unknown decorators and data types are kept or ignored so varlock schemas still load.
+ */
+export const parseEnvSchema = (source: string | null): EnvSchema => {
+  if (source === null) return EMPTY;
+  let file;
+  try {
+    file = parseEnvSpecDotEnvFile(source);
+  } catch (error) {
+    const start = (error as { location?: { start?: { line?: number; column?: number } } }).location
+      ?.start;
+    const where = start?.line ? ` at line ${start.line}, column ${start.column ?? 1}` : "";
+    return { items: new Map(), error: `cannot read @env-spec decorators${where}` };
+  }
+  const root = file.decoratorsObject as Record<string, Decorator>;
+  const defaultRequired = flag(root.defaultRequired, false);
+  const defaultSensitive = flag(root.defaultSensitive, false);
+  const items = new Map<string, SchemaItem>();
+  for (const item of file.configItems) {
+    if (items.has(item.key)) continue;
+    const decorators = item.decoratorsArray as Decorator[];
+    const find = (name: string) => decorators.find((decorator) => decorator.name === name);
+    const optional = find("optional");
+    const isPublic = find("public");
+    const deprecated = find("deprecated");
+    items.set(item.key, {
+      key: item.key,
+      description: item.description,
+      required: optional ? !flag(optional, true) : flag(find("required"), defaultRequired),
+      sensitive: isPublic ? !flag(isPublic, true) : flag(find("sensitive"), defaultSensitive),
+      type: typeOf(find("type")),
+      example: text(find("example")),
+      docs: docsOf(decorators),
+      deprecated: !deprecated
+        ? null
+        : deprecated.simplifiedValue === false
+          ? null
+          : (text(deprecated) ?? true),
+    });
+  }
+  return { items, error: null };
+};

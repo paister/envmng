@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { readActiveEnv, writeActiveEnv } from "../../infrastructure/workspace/config.ts";
 import { writeText } from "../../infrastructure/workspace/files.ts";
 import { parseEnvFile } from "../core/parse.ts";
-import { planEnvironment } from "./profile.ts";
+import { checkProfileSchema, planEnvironment } from "./profile.ts";
 
 export type ActivationOptions = {
   root: string;
@@ -22,15 +22,18 @@ export const prepareActivation = ({ root, name, strict, requireComplete }: Activ
     empty,
     missing,
   }));
+  const schema = checkProfileSchema(root, name);
   const incomplete = files.some((file) => file.action === "skip" || file.missing.length > 0);
+  const invalid = schema.some((issue) => issue.severity === "error");
   const blocked = !!(
-    ((strict || requireComplete) && incomplete) ||
-    (strict && files.some((file) => file.empty.length))
+    ((strict || requireComplete) && (incomplete || invalid)) ||
+    (strict && (schema.length > 0 || files.some((file) => file.empty.length)))
   );
   const report = {
     name,
     current,
     files,
+    schema,
     blocked,
     variables: parseEnvFile(plan[0].content ?? "").size,
   };
