@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { analyzeProfile, isCheckPassing, isEmptyEnvValue, type ProfileSnapshot } from "./analysis.ts";
+import {
+  analyzeProfile,
+  isCheckPassing,
+  isEmptyEnvValue,
+  type ProfileSnapshot,
+} from "./analysis.ts";
 
 const baseSnap = (overrides: Partial<ProfileSnapshot> = {}): ProfileSnapshot => ({
   name: "local",

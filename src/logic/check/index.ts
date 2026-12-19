@@ -17,5 +17,3 @@ export {
   type CheckSeverity,
   type ProfileSnapshot,
 } from "./analysis.ts";
-export { formatCheckTree } from "../../presentation/output/tree.ts";
-export { collectUsedEnvKeys, extractEnvKeysFromSource } from "../../infrastructure/workspace/scan-usage.ts";

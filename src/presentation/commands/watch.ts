@@ -1,60 +1,55 @@
-import { watch, type FSWatcher } from "node:fs";
-import { namedEnvFile } from "../../logic/core/names.ts";
-import { ENVMNG_CONFIG_FILE, readActiveEnv } from "../../infrastructure/workspace/config.ts";
-import { listConsumerDirs } from "../../infrastructure/workspace/consumers.ts";
-import { setEnv, refreshActive } from "./set.ts";
+import { watchInputs } from "../../infrastructure/runtime/watch.ts";
+import { readActiveEnv } from "../../infrastructure/workspace/config.ts";
+import { prepareActivation, type ActivationReport } from "../../logic/use-cases/activation.ts";
+import { watchSummary, watchUpdate, emptyValues, diagnostics } from "../output/activation.ts";
+import { failure, row } from "../output/terminal.ts";
+import { confirmActivation } from "./set.ts";
 
-/** Watch directories so editors can replace files by atomic rename. */
+const validate = (report: ActivationReport) => {
+  if (report.blocked)
+    throw new Error(
+      ["Environment validation failed.", ...diagnostics(report, true), "No files written."].join(
+        "\n",
+      ),
+    );
+};
+
 export const watchProfile = async (
   root: string,
   name: string,
   flags: { yes: boolean; strict: boolean; verbose: boolean },
 ) => {
   const options = { root, name, ...flags, requireComplete: true };
-  await setEnv(options);
-  const input = namedEnvFile(name);
-  const watchers: FSWatcher[] = [];
-  let timer: NodeJS.Timeout | undefined;
-
-  const stop = () => {
-    clearTimeout(timer);
-    for (const watcher of watchers) watcher.close();
-    process.off("SIGINT", stop);
-    process.off("SIGTERM", stop);
-  };
-
-  const refresh = () => {
-    try {
-      if (readActiveEnv(root) !== name || !refreshActive(options)) {
-        console.log("Active profile changed. Stopping watch.");
-        stop();
-      }
-    } catch (error) {
-      console.error(error instanceof Error ? error.message : error);
-      console.error("Waiting for the next profile change.");
-    }
-  };
-
-  try {
-    for (const dir of [root, ...listConsumerDirs(root)]) {
-      const watcher = watch(dir, (_event, file) => {
-        if (file !== null && file !== input && !(dir === root && file === ENVMNG_CONFIG_FILE))
-          return;
-        clearTimeout(timer);
-        timer = setTimeout(refresh, 150);
-      });
-      watchers.push(watcher);
-      watcher.on("error", (error) => {
-        console.error(error.message);
-        process.exitCode = 1;
-        stop();
-      });
-    }
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
-    console.log(`Watching profile: ${name}`);
-  } catch (error) {
+  const initial = prepareActivation(options);
+  validate(initial.report);
+  await confirmActivation(options);
+  initial.apply("activate");
+  let previous = emptyValues(initial.report, flags.verbose).join("\n");
+  const finish = () => {
     stop();
-    throw error;
-  }
+    console.log(row("·", "Active profile changed. Stopping watch."));
+  };
+  const refresh = (paths: string[]) => {
+    const time = new Date().toTimeString().slice(0, 8);
+    try {
+      if (readActiveEnv(root) !== name) return finish();
+      const { report, apply } = prepareActivation(options);
+      validate(report);
+      if (!apply("refresh")) return finish();
+      console.log("\n" + watchUpdate(report, paths, time, flags.verbose));
+      const next = emptyValues(report, flags.verbose).join("\n");
+      if (next !== previous) console.log(next || row("✓", "No empty values"));
+      previous = next;
+    } catch (error) {
+      failure(
+        `${time}  ${paths.join(", ")} changed\n${error instanceof Error ? error.message : error}`,
+      );
+    }
+    console.log("\nWatching for changes...");
+  };
+  const stop = watchInputs(root, name, refresh, (error) => {
+    failure(error.message);
+    process.exitCode = 1;
+  });
+  console.log(watchSummary(initial.report, flags.verbose));
 };

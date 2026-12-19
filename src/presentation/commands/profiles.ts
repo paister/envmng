@@ -1,27 +1,8 @@
-import { openWorkspace } from "../../infrastructure/workspace/snapshot.ts";
+import { symbol } from "../output/terminal.ts";
+import { inventory } from "../../logic/use-cases/inventory.ts";
 import { openPromptSession } from "../cli/prompt.ts";
 import { AbortedError } from "../../logic/core/errors.ts";
-import { parseEnvFile } from "../../logic/core/parse.ts";
-import { readActiveEnv } from "../../infrastructure/workspace/config.ts";
 import { setEnv } from "./set.ts";
-
-const inventory = (root: string) => {
-  const { profiles, apps, snapshot } = openWorkspace(root);
-  const active = readActiveEnv(root);
-  return {
-    active,
-    consumers: apps.length,
-    profiles: profiles.map((name) => {
-      const data = snapshot(name);
-      return {
-        name,
-        templates: data.apps.filter((app) => app.templateText !== null).length,
-        variables: data.centralText === null ? null : parseEnvFile(data.centralText).size,
-      };
-    }),
-  };
-};
-
 export const showProfiles = (root: string, json: boolean) => {
   const { active, consumers, profiles } = inventory(root);
   if (json) return console.log(JSON.stringify({ active, consumers, profiles }));
@@ -29,7 +10,7 @@ export const showProfiles = (root: string, json: boolean) => {
   const width = profiles.reduce((n, p) => Math.max(n, p.name.length), 7);
   console.log("  " + "PROFILE".padEnd(width) + "  APPS  VARIABLES");
   for (const { name, templates, variables } of profiles) {
-    const mark = name === active ? "*" : " ";
+    const mark = name === active ? symbol("●") : " ";
     console.log(
       `${mark} ${name.padEnd(width)}  ${templates}/${consumers}   ${variables ?? "missing root profile"}`,
     );
@@ -49,7 +30,7 @@ export const switchProfile = async (root: string, strict: boolean) => {
       console.log(`${i + 1}. ${p.name}${active === p.name ? " (active)" : ""}`),
     );
     const input = await prompt.askUntil(
-      "Choose a profile by name or number (Enter cancels): ",
+      symbol("❯") + " Choose a profile by name or number (Enter cancels): ",
       (value) => {
         if (value && !choices.some((p, i) => p.name === value || String(i + 1) === value))
           throw new Error("Choose a listed profile.");

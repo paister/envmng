@@ -6,5 +6,5 @@ export {
   writeActiveEnv,
 } from "./config.ts";
 export { consumerRelPath, listConsumerDirs, listExistingProfileNames } from "./consumers.ts";
-export { ensureGitignore, gitignoreHasEntry, logGitignoreResult } from "./gitignore.ts";
+export { ensureGitignore, gitignoreHasEntry } from "./gitignore.ts";
 export { loadGeneratedEnv, loadMonorepoEnv, type LoadGeneratedEnvOptions } from "./load-env.ts";

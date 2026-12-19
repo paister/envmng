@@ -4,7 +4,10 @@ import { collectPlaceholders } from "../core/render.ts";
 import { consumerRelPath } from "../../infrastructure/workspace/consumers.ts";
 import { isEmptyEnvValue } from "../check/analysis.ts";
 import { openWorkspace } from "../../infrastructure/workspace/snapshot.ts";
-import { collectUsedEnvKeys, type SourceReference } from "../../infrastructure/workspace/scan-usage.ts";
+import {
+  collectUsedEnvKeys,
+  type SourceReference,
+} from "../../infrastructure/workspace/scan-usage.ts";
 
 type Link = { profile: string; consumer: string; localKey: string };
 type Entry = { states: Map<string, "set" | "empty">; links: Link[] };

@@ -1,12 +1,14 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readOptional as read } from "../../infrastructure/workspace/files.ts";
 import { join } from "node:path";
 import { isEmptyEnvValue } from "../check/analysis.ts";
 import { assertEnvName, namedEnvFile } from "../core/names.ts";
 import { parseEnvFile } from "../core/parse.ts";
 import { collectPlaceholders, renderTemplate } from "../core/render.ts";
-import { consumerRelPath, generatedEnvText, listConsumerDirs } from "../../infrastructure/workspace/consumers.ts";
-
-const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null);
+import {
+  consumerRelPath,
+  generatedEnvText,
+  listConsumerDirs,
+} from "../../infrastructure/workspace/consumers.ts";
 
 export const label = (root: string, dir: string, file: string) =>
   dir === root ? file : `${consumerRelPath(root, dir)}/${file}`;
@@ -60,12 +62,4 @@ export const planEnvironment = (root: string, name: string) => {
       path: label(root, dir, ".env"),
     } as const;
   });
-};
-
-export const warnings = (target: Target, verbose: boolean) => {
-  const messages: string[] = [];
-  const describe = (keys: string[]) => (verbose ? keys.join(", ") : String(keys.length));
-  if (target.missing.length) messages.push("unresolved placeholders: " + describe(target.missing));
-  if (target.empty.length) messages.push("empty referenced values: " + describe(target.empty));
-  return messages;
 };

@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
 import { checkEnv } from "./check.ts";
 import { createEnv } from "./create.ts";
 import { setEnv } from "./set.ts";
@@ -32,11 +30,6 @@ export const initEnv = async ({
   strict,
   verbose,
 }: InitOptions): Promise<InitResult> => {
-  const example = resolve(root, ".env.example");
-  if (!existsSync(example)) {
-    throw new Error(`Missing root .env.example — cannot init without a template.`);
-  }
-
   console.log(`\n→ create ${name}`);
   createEnv({ root, name, force, quiet: true });
 
@@ -71,7 +64,7 @@ export const initEnv = async ({
 
   console.log(`\nNext:`);
   console.log(
-    `  1. Fill empty keys in .${name}.env  (see warnings above, or: pnpm envmng check ${name})`,
+    `  1. Fill empty keys in .envmng.${name}  (see warnings above, or: pnpm envmng check ${name})`,
   );
   console.log(`  2. pnpm envmng check ${name}${strict ? " --strict" : ""}`);
   if (apply) {
@@ -79,7 +72,6 @@ export const initEnv = async ({
   } else {
     console.log(`  3. pnpm envmng set ${name}`);
   }
-  console.log(`  4. pnpm docker:up && pnpm db:push   # if you need local infra`);
 
   return { checkOk };
 };

@@ -66,7 +66,7 @@ pnpm exec envmng list
 pnpm exec envmng list --json
 ```
 
-Lists profiles discovered at the root or in consumers. An asterisk marks the recorded active name. APPS shows existing named templates over discovered consumers. VARIABLES counts distinct central keys, including empty assignments. A missing root profile is marked explicitly. Counts describe file coverage. Use `check` to validate the contents or `matrix --profiles` to see individual keys.
+Lists profiles discovered at the root or in consumers. A filled circle (`●`) marks the recorded active name. APPS shows existing named templates over discovered consumers. VARIABLES counts distinct central keys, including empty assignments. A missing root profile is marked explicitly. Counts describe file coverage. Use `check` to validate the contents or `matrix --profiles` to see individual keys.
 
 ## current
 
@@ -87,6 +87,26 @@ pnpm exec envmng watch
 Starts by activating the selected profile, which can overwrite generated files. Empty referenced values such as `PORT=` warn and render as empty by default. Use `--strict` to reject them, or `--verbose` (`-v`) to see affected keys instead of counts. Initial validation failures exit before watching. For `prod`, confirm once at startup or pass `--yes` (`-y`). Subsequent valid saves update files automatically without further confirmation.
 
 The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates and unresolved placeholders always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
+
+At startup, the summary counts consumer applications and distinct central variables. The warning counts applications with at least one empty reference. For example, saving a template produces the following output.
+
+```text
+Watching profile: local
+
+  ✓ 8 applications
+  ✓ 92 variables
+  ⚠ Empty values in 7 applications
+
+Watching for changes...
+
+  14:32:01  apps/api/.envmng.local changed
+  14:32:01  ✓ apps/api/.env updated
+  14:32:01  · 7 applications unchanged
+
+Watching for changes...
+```
+
+Times use the local clock. Use `--verbose` to list affected key names and individual unchanged files. The watcher hides variable values. Set `NO_COLOR=1` to disable terminal colors. Redirected output also omits colors.
 
 Stop with Ctrl+C. A change or removal of the active profile name stops the watcher. Restart after adding, removing or moving consumers. Changes to examples, source code and generated files do not trigger regeneration. Run `check` separately to validate declarations. Running apps may need their own restart.
 

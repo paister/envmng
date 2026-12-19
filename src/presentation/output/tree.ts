@@ -1,4 +1,9 @@
-import type { CheckIssue, CheckIssueCode, CheckReport, CheckSeverity } from "../../logic/check/analysis.ts";
+import type {
+  CheckIssue,
+  CheckIssueCode,
+  CheckReport,
+  CheckSeverity,
+} from "../../logic/check/analysis.ts";
 
 const CODE_LABEL: Record<CheckIssueCode, string> = {
   missing_central: "missing central profile",

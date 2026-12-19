@@ -15,4 +15,3 @@ export {
   upsertEnvKey,
 } from "./parse.ts";
 export { collectPlaceholders, renderTemplate } from "./render.ts";
-export { findMonorepoRoot } from "../../infrastructure/workspace/root.ts";

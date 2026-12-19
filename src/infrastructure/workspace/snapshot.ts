@@ -1,14 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readOptional as read } from "./files.ts";
 import { join } from "node:path";
 import { assertEnvName, namedEnvFile } from "../../logic/core/names.ts";
-import {
-  consumerRelPath,
-  listConsumerDirs,
-  listExistingProfileNames,
-} from "./consumers.ts";
+import { consumerRelPath, listConsumerDirs, listExistingProfileNames } from "./consumers.ts";
 import type { ProfileSnapshot } from "../../logic/check/analysis.ts";
-
-const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null);
 
 /** Discover consumers and examples once per analysis, then load one profile at a time. */
 export const openWorkspace = (root: string, selected?: string) => {

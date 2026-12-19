@@ -80,15 +80,3 @@ export const ensureGitignore = (root: string): EnsureGitignoreResult => {
   writeFileSync(path, next, "utf8");
   return { path, updated: true, added: missing };
 };
-
-export const logGitignoreResult = (result: EnsureGitignoreResult): void => {
-  if (result.path === null) {
-    console.log("skip .gitignore (not found)");
-    return;
-  }
-  if (!result.updated) {
-    console.log("ok .gitignore (envmng entries present)");
-    return;
-  }
-  console.log(`updated .gitignore (+${result.added.length}): ${result.added.join(", ")}`);
-};
