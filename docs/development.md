@@ -43,6 +43,7 @@ See [Publishing](./publishing.md) for release metadata, verification, and npm pu
 | `src/infrastructure/` | Read files, discover consumers, maintain catalogues, watch directories and run subprocesses |
 | `src/index.ts` | Public library API |
 | `tests/cli.test.mjs` | Built CLI smoke tests |
+| `examples/schema/` | Documented schema workspace; a CLI test runs it and compares its README output and the schema embedded in `docs/check.md` |
 
 Use cases can call infrastructure adapters. Adapters can use the pure logic modules. Keep terminal output in presentation and direct filesystem access in infrastructure. The architecture test checks these boundaries during the unit test run.
 

@@ -75,7 +75,7 @@ PORT=
 DB_HOST=
 ```
 
-`set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. See [schema decorators](./docs/check.md#describe-keys-with-env-spec-decorators) for supported types and options.
+`set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. See [schema decorators](./docs/check.md#describe-keys-with-env-spec-decorators) for supported types and options, and the [schema example](./examples/schema/) for a complete workspace with a valid and a broken profile.
 
 ## Preview or run a profile
 

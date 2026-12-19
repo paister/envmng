@@ -1,0 +1,7 @@
+# Intentionally invalid values that show each schema finding.
+DATABASE_URL=localhost
+PORT=80
+LOG_LEVEL=verbose
+SESSION_SECRET=
+ENABLE_METRICS=maybe
+DB_HOST=localhost

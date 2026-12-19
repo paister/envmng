@@ -43,20 +43,32 @@ Drift compares key presence, not values, and ignores extra profile keys. Empty-v
 
 The root `.env.example` can carry a schema in [`@env-spec`](https://varlock.dev/env-spec/overview/) comments, the format used by varlock. Comments directly above a key describe it; decorators start with `@`. A header block, separated by `# ---` or a blank line, sets defaults for the whole file.
 
+The [schema example](https://github.com/paister/envmng/tree/main/examples/schema) contains this root `.env.example`, a valid and a broken profile, and the expected `check` output:
+
 ```dotenv
 # @defaultRequired=false
 # ---
 
 # Connection string for the main database
-# @required @type=url @docs(https://example.test/database)
+# @required @sensitive @type=url
+# @docs(https://www.postgresql.org/docs/current/libpq-connect.html)
 DATABASE_URL=
 
+# Port the API listens on
 # @type=port(min=1024) @example=3000
 PORT=
 
-# @type=enum(debug, info, warn, error)
+# @type=enum(debug, info, warn, error) @example=info
 LOG_LEVEL=
 
+# Secret for signing session cookies
+# @required @sensitive @type=string(minLength=32)
+SESSION_SECRET=
+
+# @type=boolean @example=false
+ENABLE_METRICS=
+
+# Former name of DATABASE_URL
 # @deprecated="use DATABASE_URL"
 DB_HOST=
 ```

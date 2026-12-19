@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   statSync,
   symlinkSync,
@@ -621,4 +622,62 @@ test("@env-spec decorators validate values in check, set, watch and run without 
   writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}");
   run(root, "check", "local", "--no-source", "--strict");
   run(root, "set", "local", "--strict");
+});
+
+test("the documented schema example passes, fails and prints as its README shows", (t) => {
+  const example = fileURLToPath(new URL("../examples/schema/", import.meta.url));
+  const text = (file) => readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const schema = text(join(example, ".env.example"));
+  const docs = text(new URL("../docs/check.md", import.meta.url));
+  assert.ok(
+    docs.includes("```dotenv\n" + schema + "```"),
+    "docs/check.md embeds the example schema",
+  );
+
+  const root = fixture(t);
+  cpSync(example, root, { recursive: true });
+  const envmng = (args, expected = 0) => {
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, expected, result.stdout + result.stderr);
+    return result;
+  };
+
+  envmng(["check", "local", "--strict"]);
+  envmng(["set", "local", "--strict"]);
+  assert.match(readFileSync(join(root, "apps/api/.env"), "utf8"), /^PORT=3000$/m);
+  const inspected = envmng(["inspect", "DATABASE_URL"]).stdout;
+  assert.match(
+    inspected,
+    /Connection string for the main database\n {2}url {2}required {2}sensitive/,
+  );
+  assert.match(inspected, /docs: https:\/\/www\.postgresql\.org/);
+
+  const broken = envmng(["check", "broken", "-v"], 1).stdout.trimEnd();
+  const readme = text(join(example, "README.md"));
+  const documented = readme.match(/```text\n([\s\S]*?)\n```/)?.[1];
+  assert.equal(broken, documented, "examples/schema/README.md shows the current output");
+  assert.doesNotMatch(broken, /localhost|verbose|maybe/);
+  const report = JSON.parse(envmng(["check", "broken", "--json"], 1).stdout);
+  assert.deepEqual(
+    report.reports[0].issues.map((issue) => `${issue.code}:${issue.key}`),
+    [
+      "invalid_type:DATABASE_URL",
+      "deprecated_key:DB_HOST",
+      "invalid_type:ENABLE_METRICS",
+      "invalid_type:LOG_LEVEL",
+      "invalid_type:PORT",
+      "required_empty:SESSION_SECRET",
+    ],
+  );
+
+  const before = readFileSync(join(root, "apps/api/.env"), "utf8");
+  envmng(["set", "broken", "--strict", "--yes"], 1);
+  assert.equal(readFileSync(join(root, "apps/api/.env"), "utf8"), before);
+  assert.match(envmng(["set", "broken"]).stderr, /SESSION_SECRET is required but empty/);
 });
