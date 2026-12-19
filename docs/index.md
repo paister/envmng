@@ -13,4 +13,6 @@
 | [Development](./development.md)                | Build, test, and package envmng                                   |
 | [Publishing](./publishing.md)                  | Release checklist and npm publication                             |
 
+Use [Which command should I use?](./cli.md#which-command-should-i-use) to choose between validation, generated file checks, profile comparisons and dependency analysis.
+
 New here? Start with [installation and setup](./getting-started.md). Already configured? Use [everyday workflows](./workflows.md).

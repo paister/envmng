@@ -1,5 +1,6 @@
+import { openWorkspace } from "../check/snapshot.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import {
   analyzeAudit,
   analyzeProfile,
@@ -8,23 +9,16 @@ import {
   isCheckPassing,
   recountCheckReport,
   sourceCheckReport,
-  type AppSnapshot,
   type CheckIssue,
   type CheckReport,
-  type ProfileSnapshot,
 } from "../check/index.ts";
 import {
   consumerRelFromIssueFile,
   ensureConsumerTemplates,
   ensureRootExample,
 } from "../catalogue/index.ts";
-import { assertEnvName, namedEnvFile } from "../core/names.ts";
+import { namedEnvFile } from "../core/names.ts";
 import { parseEnvFile, upsertEnvKey } from "../core/parse.ts";
-import {
-  consumerRelPath,
-  listConsumerDirs,
-  listExistingProfileNames,
-} from "../workspace/consumers.ts";
 
 export type CheckOptions = {
   root: string;
@@ -49,6 +43,7 @@ export type CheckOptions = {
    * Off by default — high false-positive rate (shared packages, dynamic access).
    */
   includeUnused?: boolean;
+  json?: boolean;
 };
 
 export type CheckAllResult = {
@@ -57,61 +52,28 @@ export type CheckAllResult = {
   fixed: string[];
 };
 
-const readOptional = (path: string): string | null =>
-  existsSync(path) ? readFileSync(path, "utf8") : null;
-
-const loadSnapshot = (root: string, name: string): ProfileSnapshot => {
-  const profileFile = namedEnvFile(name);
-  const apps: AppSnapshot[] = [];
-
-  for (const dir of listConsumerDirs(root)) {
-    const exampleText = readOptional(join(dir, ".env.example"));
-    if (exampleText === null) continue;
-    apps.push({
-      relPath: consumerRelPath(root, dir),
-      exampleText,
-      templateText: readOptional(join(dir, profileFile)),
-    });
-  }
-
-  return {
-    name,
-    profileFile,
-    centralText: readOptional(resolve(root, profileFile)),
-    rootExampleText: readOptional(resolve(root, ".env.example")),
-    apps,
-  };
-};
-
-const analyzeOne = (root: string, name: string): CheckReport => {
-  assertEnvName(name);
-  return analyzeProfile(loadSnapshot(root, name));
-};
-
 /** Source ↔ example issues for every consumer (profile-independent). */
-export const collectSourceIssues = (
-  root: string,
+const collectSourceIssues = (
+  apps: ReturnType<typeof openWorkspace>["apps"],
   ignore: ReadonlySet<string>,
   includeTests: boolean,
   includeUnused: boolean,
 ): CheckIssue[] => {
   const issues: CheckIssue[] = [];
 
-  for (const consumerDir of listConsumerDirs(root)) {
-    const rel = consumerRelPath(root, consumerDir);
-    const examplePath = join(consumerDir, ".env.example");
+  for (const { dir, relPath: rel, exampleText } of apps) {
     const exampleRel = `${rel}/.env.example`;
-    const declaredRaw = new Set(parseEnvFile(readFileSync(examplePath, "utf8")).keys());
-    const declared = new Set([...declaredRaw].filter((k) => !ignore.has(k)));
-    const { keys: usedRaw } = collectUsedEnvKeys(consumerDir, { ignore, includeTests });
-    const used = new Set([...usedRaw].filter((k) => !ignore.has(k)));
+    const declared = new Set(
+      [...parseEnvFile(exampleText ?? "").keys()].filter((key) => !ignore.has(key)),
+    );
+    const { keys: used, filesScanned } = collectUsedEnvKeys(dir, { ignore, includeTests });
 
     const audit = analyzeAudit({
       target: rel,
       exampleRel,
       declared,
       used,
-      filesScanned: 0,
+      filesScanned,
       declareHint: (key) => `add ${key}={{${key}}} to ${exampleRel} (or: pnpm envmng check --fix)`,
     });
 
@@ -165,19 +127,13 @@ const buildReports = (
   includeTests: boolean,
   includeUnused: boolean,
 ): { reports: CheckReport[]; sourceIssues: CheckIssue[] } | null => {
-  let profileReports: CheckReport[];
-
-  if (name !== undefined && name !== "") {
-    profileReports = [analyzeOne(root, name)];
-  } else {
-    const names = listExistingProfileNames(root);
-    if (names.length === 0) return null;
-    profileReports = names.map((profile) => analyzeOne(root, profile));
-  }
+  const { profiles, snapshot, apps } = openWorkspace(root, name);
+  if (!profiles.length) return null;
+  const profileReports = profiles.map((profile) => analyzeProfile(snapshot(profile)));
 
   const sourceIssues = skipSource
     ? []
-    : collectSourceIssues(root, ignoreSet, includeTests, includeUnused);
+    : collectSourceIssues(apps, ignoreSet, includeTests, includeUnused);
   return {
     reports: attachSourceIssues(profileReports, sourceIssues),
     sourceIssues,
@@ -261,10 +217,16 @@ export const checkEnv = ({
   fix,
   includeTests,
   includeUnused = false,
+  json = false,
 }: CheckOptions): CheckAllResult => {
   const ignoreSet = new Set(ignore);
   const first = buildReports(root, name, skipSource, ignoreSet, includeTests, includeUnused);
   if (first === null) {
+    if (json) {
+      const result = { reports: [], ok: false, fixed: [] };
+      console.log(JSON.stringify({ ...result, error: "No profiles found" }));
+      return result;
+    }
     console.error("No profiles found (no .envmng.{name} under root or consumers).");
     console.error("Run: pnpm envmng create local");
     return { reports: [], ok: false, fixed: [] };
@@ -276,22 +238,26 @@ export const checkEnv = ({
   if (fix) {
     fixed = applyCheckFixes(root, reports);
     if (fixed.length > 0) {
-      console.log(`→ fix (${fixed.length})`);
-      for (const line of fixed) console.log(`  ${line}`);
-      console.log("");
       const again = buildReports(root, name, skipSource, ignoreSet, includeTests, includeUnused);
       if (again) {
         reports = again.reports;
         sourceIssues = again.sourceIssues;
       }
-    } else {
-      console.log("→ fix (nothing to apply)\n");
     }
   }
 
-  console.log(formatCheckTree(reports, { verbose }));
-
   const ok = reports.every((r) => isCheckPassing(r, strict));
+  const result = { reports, ok, fixed };
+  if (json) {
+    console.log(JSON.stringify(result));
+    return result;
+  }
+  if (fix) {
+    console.log(fixed.length ? `→ fix (${fixed.length})` : "→ fix (nothing to apply)");
+    for (const line of fixed) console.log(`  ${line}`);
+    console.log("");
+  }
+  console.log(formatCheckTree(reports, { verbose }));
   if (!ok && strict) {
     const warnings = reports.reduce((n, r) => n + r.warningCount, 0);
     const errors = reports.reduce((n, r) => n + r.errorCount, 0);
@@ -304,7 +270,7 @@ export const checkEnv = ({
     console.log(`\nFix missing: pnpm envmng check --fix`);
   }
 
-  return { reports, ok, fixed };
+  return result;
 };
 
 export { isCheckPassing };

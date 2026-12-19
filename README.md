@@ -64,6 +64,19 @@ npx envmng run local --app apps/api -- pnpm dev
 
 Both commands leave generated files and the active profile untouched. With `--app`, envmng adds only the rendered app assignments to the inherited process environment. Existing process variables take precedence unless you pass `--override`.
 
+## Which command should I use?
+
+| Question | Command |
+| --- | --- |
+| What's wrong with my profiles or declarations? | `envmng check` |
+| Which profile is active and are its files up to date? | `envmng status` |
+| What changes between two profiles? | `envmng diff local staging` |
+| Where does a central variable reach my code? | `envmng inspect DATABASE_URL` |
+| Which apps reference each variable? | `envmng matrix` |
+| Which profiles have each variable set? | `envmng matrix --profiles` |
+
+A passing `check` can still mean several apps depend on a key. Before renaming it, use `inspect` to follow aliases such as `DB_CONNECTION={{DATABASE_URL}}` to their static source locations. All five commands support [JSON output](./docs/cli.md#json-output).
+
 ## Commands
 
 | Command                        | Purpose                                                 |
@@ -73,6 +86,8 @@ Both commands leave generated files and the active profile untouched. With `--ap
 | `check [name]`                 | Validate one or all profiles and source declarations    |
 | `set <name>`                   | Generate `.env` files from a profile                    |
 | `run <name> -- <command>`       | Run with profile variables in memory, optionally per app |
+| `inspect <key>`                | Trace a central key through templates to source locations |
+| `matrix [--profiles]`          | List references by app or availability by profile       |
 | `status`                       | Check generated files against the active profile        |
 | `diff <from> <to>`             | Compare rendered profiles by key, with values hidden    |
 | `diff --active`                | Compare files on disk with the active profile           |

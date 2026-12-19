@@ -57,7 +57,7 @@ export const listConsumerDirs = (root: string): string[] => {
  * Profile slugs that already exist on disk (root and/or under consumers).
  * Does not invent profiles from .env.example alone.
  */
-export const listExistingProfileNames = (root: string): string[] => {
+export const listExistingProfileNames = (root: string, dirs = listConsumerDirs(root)): string[] => {
   const names = new Set<string>();
 
   const collectFromDir = (dir: string) => {
@@ -70,7 +70,7 @@ export const listExistingProfileNames = (root: string): string[] => {
   };
 
   collectFromDir(root);
-  for (const dir of listConsumerDirs(root)) {
+  for (const dir of dirs) {
     collectFromDir(dir);
   }
 

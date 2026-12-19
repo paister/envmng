@@ -138,6 +138,14 @@ test(
       readFileSync(join(consumer, ".envmng.local"), "utf8"),
       "PACKAGE_TEST_VALUE=sample\n",
     );
+    const report = JSON.parse(
+      run("installed CLI inspect", bin, ["inspect", "PACKAGE_TEST_VALUE", "--json"], consumer, env),
+    );
+    assert.deepEqual(report.profiles, [{ profile: "local", state: "set" }]);
+    const matrix = JSON.parse(
+      run("installed CLI matrix", bin, ["matrix", "--profiles", "--json"], consumer, env),
+    );
+    assert.deepEqual(matrix.rows, [{ key: "PACKAGE_TEST_VALUE", cells: ["set"] }]);
     run("installed CLI set local", bin, ["set", "local"], consumer, env);
     assert.match(readFileSync(join(consumer, ".env"), "utf8"), /^PACKAGE_TEST_VALUE=sample$/m);
 

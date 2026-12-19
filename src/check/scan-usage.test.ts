@@ -54,3 +54,19 @@ describe("collectUsedEnvKeys", () => {
     expect([...withTests.keys].sort()).toEqual(["RUNTIME_KEY", "TEST_ONLY_KEY"]);
   });
 });
+
+describe("source positions", () => {
+  it("reports repeated accesses in order with one-based positions across CRLF", () => {
+    const hits: [string, number, number][] = [];
+    const text = 'import.meta.env.DEV\r\n  process.env["A"]; process.env.A\r\nimport.meta.env.B';
+    const keys = extractEnvKeysFromSource(text, (key, line, column) =>
+      hits.push([key, line, column]),
+    );
+    expect([...keys]).toEqual(["A", "B"]);
+    expect(hits).toEqual([
+      ["A", 2, 3],
+      ["A", 2, 21],
+      ["B", 3, 1],
+    ]);
+  });
+});
