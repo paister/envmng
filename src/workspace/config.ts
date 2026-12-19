@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { assertEnvName } from "../core/names.ts";
 import { resolve } from "node:path";
 import { parseEnvFile, removeEnvKey, upsertEnvKey } from "../core/parse.ts";
 
@@ -16,6 +17,13 @@ export const readActiveEnv = (root: string): string | null => {
   if (!existsSync(path)) return null;
   const value = parseEnvFile(readFileSync(path, "utf8")).get(ENVMNG_CONFIG_ENV_KEY)?.trim();
   return value || null;
+};
+
+export const requireActiveEnv = (root: string) => {
+  const name = readActiveEnv(root);
+  if (!name) throw new Error("No active profile. Run envmng set <name> first.");
+  assertEnvName(name);
+  return name;
 };
 
 /** Upsert `ENV=<name>` in root `.envmng` (preserves other keys / comments). */

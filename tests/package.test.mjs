@@ -147,6 +147,9 @@ test(
     );
     assert.deepEqual(matrix.rows, [{ key: "PACKAGE_TEST_VALUE", cells: ["set"] }]);
     run("installed CLI set local", bin, ["set", "local"], consumer, env);
+    assert.equal(run("installed CLI current", bin, ["current"], consumer, env).trim(), "local");
+    const inventory = JSON.parse(run("installed CLI list", bin, ["list", "--json"], consumer, env));
+    assert.equal(inventory.active, "local");
     assert.match(readFileSync(join(consumer, ".env"), "utf8"), /^PACKAGE_TEST_VALUE=sample$/m);
 
     run(

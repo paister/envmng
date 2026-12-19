@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -447,4 +448,112 @@ test("status and diff JSON never serialize profile contents", (t) => {
   assert.equal(JSON.parse(diff).files[0].changes.find((c) => c.key === "HOST").change, "~");
   assert.deepEqual(JSON.parse(run(root, "diff", "--active", "--json")).files, []);
   executeCli(root, ["diff", "local", "prod", "--show-values", "--json"], 1);
+});
+
+test("list reports template coverage and current prints only the active name", (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(join(app, ".envmng.orphan"), "URL=private-url");
+  writeFileSync(join(root, ".envmng.stage"), "HOST=");
+  assert.equal(executeCli(root, ["current"], 1).stdout, "");
+  assert.match(executeCli(root, ["switch"], 1).stderr, /interactive TTY/);
+  assert.match(executeCli(root, ["watch"], 1).stderr, /No active profile/);
+  assert.equal(existsSync(join(root, ".env")), false);
+  run(root, "set", "local");
+  assert.equal(run(app, "current"), "local\n");
+  const text = run(root, "list");
+  assert.match(text, /\* local\s+1\/1\s+3/);
+  assert.match(text, /orphan\s+1\/1\s+missing root profile/);
+  assert.doesNotMatch(text, /private/);
+  assert.deepEqual(JSON.parse(run(app, "list", "--json")), {
+    active: "local",
+    consumers: 1,
+    profiles: [
+      { name: "local", templates: 1, variables: 3 },
+      { name: "orphan", templates: 1, variables: null },
+      { name: "stage", templates: 0, variables: 1 },
+    ],
+  });
+});
+
+test("profile commands handle empty workspaces and guard production", (t) => {
+  const root = fixture(t);
+  assert.deepEqual(JSON.parse(run(root, "list", "--json")), {
+    active: null,
+    consumers: 0,
+    profiles: [],
+  });
+  assert.match(run(root, "list"), /No profiles/);
+  assert.match(executeCli(root, ["switch"], 1).stderr, /No central profiles/);
+  writeFileSync(join(root, ".envmng.prod"), "SECRET=private");
+  assert.match(executeCli(root, ["watch", "prod"], 1).stderr, /--yes/);
+  assert.equal(existsSync(join(root, ".env")), false);
+});
+
+test(
+  "watch reloads root and app inputs, recovers from invalid edits and stops on switch",
+  { timeout: 30000 },
+  async (t) => {
+    const { root, app } = workspace(t);
+    const input = join(root, ".envmng.local");
+    const output = join(app, ".env");
+    run(root, "set", "local");
+    writeFileSync(input, "HOST=");
+    const child = spawn(process.execPath, [cli, "watch"], { cwd: root });
+    t.after(() => child.kill());
+    let log = "";
+    child.stdout.on("data", (chunk) => {
+      log += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      log += chunk;
+    });
+    const waitFor = async (predicate) => {
+      for (let i = 0; i < 100; i++) {
+        if (predicate()) return;
+        if (child.exitCode !== null) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.fail("watch did not reach expected state: " + log);
+    };
+    await waitFor(() => log.includes("Watching profile: local"));
+    await waitFor(() => log.includes("empty referenced values: 1"));
+    const initial = readFileSync(output, "utf8");
+    assert.match(initial, /^URL=$/m);
+    writeFileSync(input, "OTHER=private-invalid");
+    await waitFor(() => log.includes("Waiting for the next profile change"));
+    assert.equal(readFileSync(output, "utf8"), initial);
+    assert.doesNotMatch(readFileSync(join(root, ".env"), "utf8"), /private-invalid/);
+    writeFileSync(input + ".tmp", "HOST=private-updated");
+    renameSync(input + ".tmp", input);
+    await waitFor(() => readFileSync(output, "utf8").includes("URL=private-updated"));
+    writeFileSync(join(app, ".envmng.local"), "API={{HOST}}");
+    await waitFor(() => readFileSync(output, "utf8").includes("API=private-updated"));
+    writeFileSync(input, "HOST=");
+    await waitFor(() => /^API=$/m.test(readFileSync(output, "utf8")));
+    writeFileSync(join(root, ".envmng.stage"), "HOST=private-stage");
+    writeFileSync(join(app, ".envmng.stage"), "URL={{HOST}}");
+    run(root, "set", "stage");
+    await waitFor(() => child.exitCode === 0);
+    assert.equal(run(root, "current"), "stage\n");
+    assert.match(readFileSync(output, "utf8"), /URL=private-stage/);
+    assert.doesNotMatch(log, /private-/);
+  },
+);
+
+test("watch --strict rejects empty values and default watch still requires complete inputs", (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(join(root, ".envmng.local"), "HOST=");
+  assert.match(
+    executeCli(root, ["watch", "local", "--strict"], 1).stderr,
+    /empty referenced values: HOST/,
+  );
+  writeFileSync(join(root, ".envmng.local"), "OTHER=secret");
+  assert.match(
+    executeCli(root, ["watch", "local", "-v"], 1).stderr,
+    /unresolved placeholders: HOST/,
+  );
+  rmSync(join(app, ".envmng.local"));
+  assert.match(executeCli(root, ["watch", "local"], 1).stderr, /missing template/);
+  for (const path of [".env", ".envmng", "web/.env"])
+    assert.equal(existsSync(join(root, path)), false);
 });

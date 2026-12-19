@@ -13,10 +13,10 @@ const ask = async (prompt: string): Promise<string | null> => {
 /** Interactive confirmation for applying the prod profile. */
 export const confirmProd = async (): Promise<boolean> => {
   const answer = await ask(
-    "Apply PRODUCTION env (.<prod>.env → .env)? This may point local apps at live infra. [y/N] ",
+    "Apply PRODUCTION profile (.envmng.prod → .env)? This may point local apps at live infra. [y/N] ",
   );
   if (answer === null) {
-    console.error("set prod requires an interactive TTY or --yes");
+    console.error("Production activation requires an interactive TTY or --yes");
     return false;
   }
   return /^y(es)?$/i.test(answer);

@@ -4,6 +4,17 @@
 
 Run these commands from the target repository root. Examples use `local`; substitute your profile name.
 
+## Work with profiles in a terminal
+
+Use `pnpm exec envmng list` for the inventory and `pnpm exec envmng switch --strict` to select a profile and review the preview. Then start `pnpm exec envmng watch` in a separate terminal. Edits to that profile, including edits made by other commands such as `add`, can now cause automatic writes. Switching to another profile stops this watcher.
+
+For scripts, read the active name without parsing a table.
+
+```bash
+profile=$(pnpm exec envmng current) || exit 1
+pnpm exec envmng check "$profile"
+```
+
 ## Change an existing value
 
 Edit the root `.envmng.local`, then validate and regenerate:
