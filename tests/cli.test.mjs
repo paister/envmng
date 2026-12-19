@@ -496,7 +496,9 @@ test(
     const { root, app } = workspace(t);
     const input = join(root, ".envmng.local");
     const output = join(app, ".env");
-    const child = spawn(process.execPath, [cli, "watch", "local"], { cwd: root });
+    run(root, "set", "local");
+    writeFileSync(input, "HOST=");
+    const child = spawn(process.execPath, [cli, "watch"], { cwd: root });
     t.after(() => child.kill());
     let log = "";
     child.stdout.on("data", (chunk) => {
@@ -514,7 +516,9 @@ test(
       assert.fail("watch did not reach expected state: " + log);
     };
     await waitFor(() => log.includes("Watching profile: local"));
+    await waitFor(() => log.includes("empty referenced values: 1"));
     const initial = readFileSync(output, "utf8");
+    assert.match(initial, /^URL=$/m);
     writeFileSync(input, "OTHER=private-invalid");
     await waitFor(() => log.includes("Waiting for the next profile change"));
     assert.equal(readFileSync(output, "utf8"), initial);
@@ -524,6 +528,8 @@ test(
     await waitFor(() => readFileSync(output, "utf8").includes("URL=private-updated"));
     writeFileSync(join(app, ".envmng.local"), "API={{HOST}}");
     await waitFor(() => readFileSync(output, "utf8").includes("API=private-updated"));
+    writeFileSync(input, "HOST=");
+    await waitFor(() => /^API=$/m.test(readFileSync(output, "utf8")));
     writeFileSync(join(root, ".envmng.stage"), "HOST=private-stage");
     writeFileSync(join(app, ".envmng.stage"), "URL={{HOST}}");
     run(root, "set", "stage");
@@ -533,3 +539,21 @@ test(
     assert.doesNotMatch(log, /private-/);
   },
 );
+
+test("watch --strict rejects empty values and default watch still requires complete inputs", (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(join(root, ".envmng.local"), "HOST=");
+  assert.match(
+    executeCli(root, ["watch", "local", "--strict"], 1).stderr,
+    /empty referenced values: HOST/,
+  );
+  writeFileSync(join(root, ".envmng.local"), "OTHER=secret");
+  assert.match(
+    executeCli(root, ["watch", "local", "-v"], 1).stderr,
+    /unresolved placeholders: HOST/,
+  );
+  rmSync(join(app, ".envmng.local"));
+  assert.match(executeCli(root, ["watch", "local"], 1).stderr, /missing template/);
+  for (const path of [".env", ".envmng", "web/.env"])
+    assert.equal(existsSync(join(root, path)), false);
+});

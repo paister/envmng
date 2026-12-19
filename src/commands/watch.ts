@@ -5,8 +5,12 @@ import { listConsumerDirs } from "../workspace/consumers.ts";
 import { setEnv, refreshActive } from "./set.ts";
 
 /** Watch directories so editors can replace files by atomic rename. */
-export const watchProfile = async (root: string, name: string, yes: boolean) => {
-  const options = { root, name, yes, strict: true, verbose: true };
+export const watchProfile = async (
+  root: string,
+  name: string,
+  flags: { yes: boolean; strict: boolean; verbose: boolean },
+) => {
+  const options = { root, name, ...flags, requireComplete: true };
   await setEnv(options);
   const input = namedEnvFile(name);
   const watchers: FSWatcher[] = [];
@@ -21,7 +25,7 @@ export const watchProfile = async (root: string, name: string, yes: boolean) => 
 
   const refresh = () => {
     try {
-      if (readActiveEnv(root) !== name || !refreshActive(root, name)) {
+      if (readActiveEnv(root) !== name || !refreshActive(options)) {
         console.log("Active profile changed. Stopping watch.");
         stop();
       }

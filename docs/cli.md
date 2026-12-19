@@ -84,9 +84,9 @@ pnpm exec envmng watch local
 pnpm exec envmng watch
 ```
 
-Starts with a strict activation, which can overwrite generated files. Initial validation failures exit before watching. For `prod`, confirm once at startup or pass `--yes` (`-y`). Subsequent valid saves update files automatically without further confirmation.
+Starts by activating the selected profile, which can overwrite generated files. Empty referenced values such as `PORT=` warn and render as empty by default. Use `--strict` to reject them, or `--verbose` (`-v`) to see affected keys instead of counts. Initial validation failures exit before watching. For `prod`, confirm once at startup or pass `--yes` (`-y`). Subsequent valid saves update files automatically without further confirmation.
 
-The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates, unresolved placeholders or empty referenced values block that update. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
+The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates and unresolved placeholders always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
 
 Stop with Ctrl+C. A change or removal of the active profile name stops the watcher. Restart after adding, removing or moving consumers. Changes to examples, source code and generated files do not trigger regeneration. Run `check` separately to validate declarations. Running apps may need their own restart.
 

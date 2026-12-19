@@ -57,7 +57,7 @@ Apps load the generated `.env` files with their usual framework or runtime loade
 
 ## Keep files in sync during development
 
-Run `npx envmng watch local` to activate the profile and regenerate changed files as you edit profiles and templates. Invalid edits leave the last valid files in place. Switching profiles stops the watcher. Restart apps that only read their environment at startup.
+Run `npx envmng watch local` to activate the profile and regenerate changed files as you edit profiles and templates. Missing templates or keys block updates. Empty values warn and are written unless you pass `--strict`. Switching profiles stops the watcher. Restart apps that only read their environment at startup.
 
 ## Preview or run a profile
 

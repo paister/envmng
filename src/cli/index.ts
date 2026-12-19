@@ -77,12 +77,23 @@ export const runCli = async (
               type: "string",
               describe: "Profile to watch (default: active profile)",
             })
+            .option("strict", { type: "boolean", describe: "Reject empty referenced values" })
+            .option("verbose", {
+              type: "boolean",
+              alias: "v",
+              describe: "Show affected keys instead of counts",
+            })
             .option("yes", {
               type: "boolean",
               alias: "y",
               describe: "Skip initial prod confirmation",
             }),
-        (args) => watchProfile(root, args.name ?? requireActiveEnv(root), !!args.yes),
+        (args) =>
+          watchProfile(root, args.name ?? requireActiveEnv(root), {
+            yes: !!args.yes,
+            strict: !!args.strict,
+            verbose: !!args.verbose,
+          }),
       )
       .command(
         "inspect <key>",
