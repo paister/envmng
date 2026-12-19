@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vite-plus/test";
+import { describeType, parseEnvSchema } from "./schema.ts";
+
+describe("parseEnvSchema", () => {
+  it("reads item decorators, descriptions and header defaults", () => {
+    const schema = parseEnvSchema(
+      [
+        "# @defaultRequired @defaultSensitive",
+        "# ---",
+        "",
+        "# Stripe secret key",
+        '# @type=string(startsWith="sk_", minLength=5) @docs(https://example.test/keys)',
+        "STRIPE_KEY=",
+        '# @optional @public @type=enum(dev, prod) @example="dev" @deprecated="use APP_MODE"',
+        "MODE=dev",
+        "PLAIN=",
+      ].join("\n"),
+    );
+    expect(schema.error).toBeNull();
+    expect(schema.items.get("STRIPE_KEY")).toEqual({
+      key: "STRIPE_KEY",
+      description: "Stripe secret key",
+      required: true,
+      sensitive: true,
+      type: { name: "string", options: { startsWith: "sk_", minLength: 5 }, args: [] },
+      example: null,
+      docs: ["https://example.test/keys"],
+      deprecated: null,
+    });
+    expect(schema.items.get("MODE")).toMatchObject({
+      required: false,
+      sensitive: false,
+      type: { name: "enum", options: {}, args: ["dev", "prod"] },
+      example: "dev",
+      deprecated: "use APP_MODE",
+    });
+    expect(schema.items.get("PLAIN")).toMatchObject({ required: true, type: null });
+  });
+
+  it("keeps undecorated keys optional and accepts envmng placeholders", () => {
+    const schema = parseEnvSchema("A={{A}}\nexport B=1\n# @type=port\nC=3000 # note\n");
+    expect([...schema.items.keys()]).toEqual(["A", "B", "C"]);
+    expect(schema.items.get("A")).toMatchObject({ required: false, sensitive: false });
+    expect(schema.items.get("C")?.type).toEqual({ name: "port", options: {}, args: [] });
+  });
+
+  it("keeps the first declaration and tolerates unknown decorators", () => {
+    const schema = parseEnvSchema("# @required @custom(x)\nA=\n# @optional\nA=\n");
+    expect(schema.items.get("A")?.required).toBe(true);
+  });
+
+  it("reports syntax errors by position without file contents", () => {
+    const schema = parseEnvSchema('A="private-unterminated\nB=1\n');
+    expect(schema.items.size).toBe(0);
+    expect(schema.error).toMatch(/^cannot read @env-spec decorators at line \d+, column \d+$/);
+    expect(schema.error).not.toContain("private");
+  });
+
+  it("treats a missing file as an empty schema", () => {
+    expect(parseEnvSchema(null)).toEqual({ items: new Map(), error: null });
+  });
+});
+
+describe("describeType", () => {
+  it("formats positional and named arguments", () => {
+    expect(describeType({ name: "url", options: {}, args: [] })).toBe("url");
+    expect(describeType({ name: "enum", options: {}, args: ["a", "b"] })).toBe("enum(a, b)");
+    expect(describeType({ name: "port", options: { min: 1024 }, args: [] })).toBe("port(min=1024)");
+  });
+});

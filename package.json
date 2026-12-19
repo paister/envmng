@@ -1,6 +1,6 @@
 {
   "name": "envmng",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "license": "MIT",
   "author": "Marvin Pöperny",
   "description": "Manage central environment profiles and generate per-app .env files from templates.",
@@ -52,6 +52,7 @@
     "prepublishOnly": "pnpm run release:check"
   },
   "dependencies": {
+    "@env-spec/parser": "~0.6.4",
     "dotenv": "^16.6.1",
     "yargs": "^18.2.0"
   },

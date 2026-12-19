@@ -26,6 +26,7 @@ export const diagnostics = (report: ActivationReport, verbose: boolean) => {
       );
     for (const issue of issues) lines.push(`${file.path}: ${issue}`);
   }
+  for (const issue of report.schema) lines.push(issue.message);
   return lines;
 };
 

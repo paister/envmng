@@ -124,4 +124,27 @@ describe("formatCheckTree", () => {
       ].join("\n"),
     );
   });
+
+  it("closes the branch of a last issue that has verbose refs", () => {
+    const report: CheckReport = {
+      name: "local",
+      errorCount: 1,
+      warningCount: 0,
+      issues: [
+        {
+          severity: "error",
+          code: "invalid_type",
+          message: "PORT in .envmng.local is not a valid port",
+          file: ".envmng.local",
+          key: "PORT",
+          refs: ["port: must be at most 65535"],
+        },
+      ],
+    };
+    const lines = formatCheckTree([report], { verbose: true }).split("\n");
+    expect(lines.slice(-2)).toEqual([
+      "        └── PORT  value does not match @type",
+      "            └── port: must be at most 65535",
+    ]);
+  });
 });

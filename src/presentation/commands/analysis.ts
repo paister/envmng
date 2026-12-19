@@ -6,6 +6,18 @@ export const showKey = (root: string, key: string, includeTests: boolean, json: 
   if (!result.found)
     return console.log(`${key}: no central declaration or template reference found`);
   console.log(key);
+  if (result.schema) {
+    const { description, required, sensitive, type, typeChecked, example, docs, deprecated } =
+      result.schema;
+    console.log("Schema");
+    if (description) for (const line of description.split("\n")) console.log(`  ${line}`);
+    const flags = [required ? "required" : "optional", sensitive ? "sensitive" : "public"];
+    const typeLabel = type === null ? "no @type" : typeChecked ? type : `${type} (not checked)`;
+    console.log(`  ${[typeLabel, ...flags].join("  ")}`);
+    if (example !== null) console.log(`  example: ${example}`);
+    for (const link of docs) console.log(`  docs: ${link}`);
+    if (deprecated) console.log(`  deprecated${deprecated === true ? "" : ": " + deprecated}`);
+  }
   console.log("Profiles");
   for (const { profile, state } of result.profiles) console.log(`  ${profile}  ${state}`);
   console.log("Template dependencies");

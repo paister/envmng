@@ -38,11 +38,12 @@ See [Publishing](./publishing.md) for release metadata, verification, and npm pu
 | --- | --- |
 | `src/envmng.ts` | CLI entry point |
 | `src/presentation/` | Parse arguments, prompt users, render command results and JSON |
-| `src/logic/core/`, `src/logic/check/` | Parse, render and validate environment data without I/O |
+| `src/logic/core/`, `src/logic/check/` | Parse, render and validate environment data without I/O. `core/schema.ts` is the only module that uses `@env-spec/parser`, which reads schema decorators; `check/schema.ts` applies them. |
 | `src/logic/use-cases/` | Coordinate workspace operations and return results to commands |
 | `src/infrastructure/` | Read files, discover consumers, maintain catalogues, watch directories and run subprocesses |
 | `src/index.ts` | Public library API |
 | `tests/cli.test.mjs` | Built CLI smoke tests |
+| `examples/schema/` | Documented schema workspace; a CLI test runs it and compares its README output and the schema embedded in `docs/check.md` |
 
 Use cases can call infrastructure adapters. Adapters can use the pure logic modules. Keep terminal output in presentation and direct filesystem access in infrastructure. The architecture test checks these boundaries during the unit test run.
 
