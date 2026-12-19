@@ -14,6 +14,10 @@ Every command supports `--help` / `-h`. The CLI uses the nearest ancestor contai
 
 | Question | Command |
 | --- | --- |
+| Which profiles exist and how many apps have templates? | `envmng list` |
+| Which profile name should my script use? | `envmng current` |
+| How can I preview and confirm a profile interactively? | `envmng switch` |
+| How can I keep generated files in sync while editing? | `envmng watch local` |
 | What's wrong with my profiles or declarations? | `envmng check` |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
@@ -54,6 +58,37 @@ Copies root and consumer `.env.example` files to `.envmng.<name>`, skipping exis
 | Flag      | Effect                                                                                                 |
 | --------- | ------------------------------------------------------------------------------------------------------ |
 | `--force` | Overwrite complete profile files, including secrets and template customizations, without confirmation. |
+
+## list
+
+```bash
+pnpm exec envmng list
+pnpm exec envmng list --json
+```
+
+Lists profiles discovered at the root or in consumers. An asterisk marks the recorded active name. APPS shows existing named templates over discovered consumers. VARIABLES counts distinct central keys, including empty assignments. A missing root profile is marked explicitly. Counts describe file coverage. Use `check` to validate the contents or `matrix --profiles` to see individual keys.
+
+## current
+
+`pnpm exec envmng current` prints only the profile name recorded in root `.envmng`, followed by a newline. Without a recorded name it exits 1 with a message on stderr and empty stdout. This command does not read the generated files. Use `status` to check them.
+
+## switch
+
+Run `pnpm exec envmng switch` in a terminal. Enter the name or number of an existing central profile. The preview shows the same file changes as `set --dry-run`. Press Enter at selection to cancel or decline the confirmation to leave files untouched. The exact profile `prod` has an explicit production prompt. Use `--strict` to block activation on rendering warnings. For scripts use `set <name>`.
+
+## watch
+
+```bash
+pnpm exec envmng watch local
+# Or reuse the profile recorded by set or switch
+pnpm exec envmng watch
+```
+
+Starts with a strict activation, which can overwrite generated files. Initial validation failures exit before watching. For `prod`, confirm once at startup or pass `--yes` (`-y`). Subsequent valid saves update files automatically without further confirmation.
+
+The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates, unresolved placeholders or empty referenced values block that update. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
+
+Stop with Ctrl+C. A change or removal of the active profile name stops the watcher. Restart after adding, removing or moving consumers. Changes to examples, source code and generated files do not trigger regeneration. Run `check` separately to validate declarations. Running apps may need their own restart.
 
 ## set
 
@@ -136,6 +171,7 @@ Append `--json` to any command below for one JSON document on stdout. Reports om
 
 | Command | JSON fields |
 | --- | --- |
+| `list` | `active` (name or null), `consumers` (count), and `profiles` with `name`, `templates` (count) and `variables` (count or null if the central file is missing) |
 | `check` | `ok`, `reports` with issues and counts, and `fixed` with repair messages. With no discovered profiles, `error` explains the failure. |
 | `status` | `profile`, `pending`, and `files` with path, existence flag and planned action |
 | `diff` | `from`, `to`, and `files` with optional notes and per-key changes (+, - or ~). Incompatible with `--show-values`. |

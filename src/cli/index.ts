@@ -11,6 +11,9 @@ import { initEnv } from "../commands/init.ts";
 import { removeEnvVar } from "../commands/remove.ts";
 import { showStatus, showDiff } from "../commands/inspect.ts";
 import { runEnv } from "../commands/run.ts";
+import { showProfiles, switchProfile } from "../commands/profiles.ts";
+import { watchProfile } from "../commands/watch.ts";
+import { requireActiveEnv } from "../workspace/config.ts";
 import { setEnv } from "../commands/set.ts";
 import { AbortedError } from "../core/errors.ts";
 import { resolveAddInput } from "./add-input.ts";
@@ -49,6 +52,37 @@ export const runCli = async (
           "Consumer templates: <dir>/.envmng.{name}             (dirs with .env.example, {{VAR}})",
           "Runtime output:   .env / <consumer>/.env",
         ].join("\n"),
+      )
+      .command("current", "Print only the recorded active profile name", {}, () =>
+        console.log(requireActiveEnv(root)),
+      )
+      .command(
+        "list",
+        "List profiles, template coverage and central key counts",
+        (y) => y.option("json", jsonOption),
+        (args) => showProfiles(root, !!args.json),
+      )
+      .command(
+        "switch",
+        "Choose a profile interactively, preview and confirm activation",
+        (y) => y.option("strict", { type: "boolean", describe: "Reject rendering warnings" }),
+        (args) => switchProfile(root, !!args.strict),
+      )
+      .command(
+        "watch [name]",
+        "Activate and keep generated files in sync",
+        (y) =>
+          y
+            .positional("name", {
+              type: "string",
+              describe: "Profile to watch (default: active profile)",
+            })
+            .option("yes", {
+              type: "boolean",
+              alias: "y",
+              describe: "Skip initial prod confirmation",
+            }),
+        (args) => watchProfile(root, args.name ?? requireActiveEnv(root), !!args.yes),
       )
       .command(
         "inspect <key>",

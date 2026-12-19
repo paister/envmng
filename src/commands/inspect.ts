@@ -1,16 +1,10 @@
 import { parse } from "dotenv";
-import { readActiveEnv } from "../workspace/config.ts";
+import { requireActiveEnv } from "../workspace/config.ts";
 import { listConsumerDirs } from "../workspace/consumers.ts";
 import { label, loadProfile, planEnvironment, readOutput } from "../workspace/profile.ts";
 
-const activeName = (root: string) => {
-  const name = readActiveEnv(root);
-  if (!name) throw new Error("No active profile. Run envmng set <name> first.");
-  return name;
-};
-
 export const showStatus = (root: string, json = false) => {
-  const name = activeName(root);
+  const name = requireActiveEnv(root);
   const plan = planEnvironment(root, name);
   const pending = plan.filter((target) => target.action !== "unchanged").length;
   if (json)
@@ -66,7 +60,7 @@ export const showDiff = (
   if (active ? from !== undefined || to !== undefined : !from || !to) {
     throw new Error("Use envmng diff <from> <to> or envmng diff --active");
   }
-  const target = active ? activeName(root) : to!;
+  const target = active ? requireActiveEnv(root) : to!;
   const before = active ? null : loadProfile(root, from!);
   const after = loadProfile(root, target);
   const files = [];

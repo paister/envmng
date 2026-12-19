@@ -55,6 +55,10 @@ Apps load the generated `.env` files with their usual framework or runtime loade
         └── .env                    # DATABASE_URL=postgres://…  (set)
 ```
 
+## Keep files in sync during development
+
+Run `npx envmng watch local` to activate the profile and regenerate changed files as you edit profiles and templates. Invalid edits leave the last valid files in place. Switching profiles stops the watcher. Restart apps that only read their environment at startup.
+
 ## Preview or run a profile
 
 ```bash
@@ -68,6 +72,10 @@ Both commands leave generated files and the active profile untouched. With `--ap
 
 | Question | Command |
 | --- | --- |
+| Which profiles exist and how many apps have templates? | `envmng list` |
+| Which profile name should my script use? | `envmng current` |
+| How can I preview and confirm a profile interactively? | `envmng switch` |
+| How can I keep generated files in sync while editing? | `envmng watch local` |
 | What's wrong with my profiles or declarations? | `envmng check` |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
@@ -75,7 +83,7 @@ Both commands leave generated files and the active profile untouched. With `--ap
 | Which apps reference each variable? | `envmng matrix` |
 | Which profiles have each variable set? | `envmng matrix --profiles` |
 
-A passing `check` can still mean several apps depend on a key. Before renaming it, use `inspect` to follow aliases such as `DB_CONNECTION={{DATABASE_URL}}` to their static source locations. All five commands support [JSON output](./docs/cli.md#json-output).
+A passing `check` can still mean several apps depend on a key. Before renaming it, use `inspect` to follow aliases such as `DB_CONNECTION={{DATABASE_URL}}` to their static source locations. `list`, `check`, `status`, `diff`, `inspect` and `matrix` support [JSON output](./docs/cli.md#json-output).
 
 ## Commands
 
@@ -84,6 +92,10 @@ A passing `check` can still mean several apps depend on a key. Before renaming i
 | `init [name]`                  | Create, check, and activate a profile; default: `local` |
 | `create <name>`                | Create missing profile files from examples              |
 | `check [name]`                 | Validate one or all profiles and source declarations    |
+| `list [--json]`                | Show profile names, template coverage and key counts    |
+| `current`                      | Print the active name for scripts                       |
+| `switch [--strict]`            | Choose, preview and confirm a profile interactively     |
+| `watch [name]`                 | Activate and regenerate on valid edits                  |
 | `set <name>`                   | Generate `.env` files from a profile                    |
 | `run <name> -- <command>`       | Run with profile variables in memory, optionally per app |
 | `inspect <key>`                | Trace a central key through templates to source locations |
