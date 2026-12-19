@@ -461,7 +461,7 @@ test("list reports template coverage and current prints only the active name", (
   run(root, "set", "local");
   assert.equal(run(app, "current"), "local\n");
   const text = run(root, "list");
-  assert.match(text, /\* local\s+1\/1\s+3/);
+  assert.match(text, /● local\s+1\/1\s+3/);
   assert.match(text, /orphan\s+1\/1\s+missing root profile/);
   assert.doesNotMatch(text, /private/);
   assert.deepEqual(JSON.parse(run(app, "list", "--json")), {
@@ -516,11 +516,13 @@ test(
       assert.fail("watch did not reach expected state: " + log);
     };
     await waitFor(() => log.includes("Watching profile: local"));
-    await waitFor(() => log.includes("empty referenced values: 1"));
+    await waitFor(() => log.includes("Empty values in 1 application"));
+    assert.doesNotMatch(log, /Active env:|HOST/);
+    assert.ok(!log.includes("\x1b"));
     const initial = readFileSync(output, "utf8");
     assert.match(initial, /^URL=$/m);
     writeFileSync(input, "OTHER=private-invalid");
-    await waitFor(() => log.includes("Waiting for the next profile change"));
+    await waitFor(() => log.includes("No files written."));
     assert.equal(readFileSync(output, "utf8"), initial);
     assert.doesNotMatch(readFileSync(join(root, ".env"), "utf8"), /private-invalid/);
     writeFileSync(input + ".tmp", "HOST=private-updated");
@@ -537,6 +539,9 @@ test(
     assert.equal(run(root, "current"), "stage\n");
     assert.match(readFileSync(output, "utf8"), /URL=private-stage/);
     assert.doesNotMatch(log, /private-/);
+    assert.match(log, /\d{2}:\d{2}:\d{2}  \.envmng\.local changed/);
+    assert.match(log, /web\/\.envmng\.local changed/);
+    assert.match(log, /✓ web\/\.env updated/);
   },
 );
 

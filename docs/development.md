@@ -34,18 +34,20 @@ See [Publishing](./publishing.md) for release metadata, verification, and npm pu
 
 ## Code map
 
-| Location             | Responsibility                                                                 |
-| -------------------- | ------------------------------------------------------------------------------ |
-| `src/envmng.ts`        | Bin entry                                                                   |
-| `src/cli/`             | yargs wiring + interactive arg resolution (presentation)                    |
-| `src/commands/`        | Command orchestration                                                       |
-| `src/interactive/`     | Shared TTY confirmations used by commands                                   |
-| `src/check/`           | Pure check/audit analysis                                                   |
-| `src/core/`            | Env text primitives, names, root discovery, shared errors                   |
-| `src/workspace/`       | Consumer discovery, active profile, gitignore, runtime loader               |
-| `src/catalogue/`       | Root/consumer `.env.example` mutation                                       |
-| `src/index.ts`         | Public library API                                                          |
-| `tests/cli.test.mjs`   | Built CLI smoke tests                                                       |
+| Location | Responsibility |
+| --- | --- |
+| `src/envmng.ts` | CLI entry point |
+| `src/presentation/` | Parse arguments, prompt users, render command results and JSON |
+| `src/logic/core/`, `src/logic/check/` | Parse, render and validate environment data without I/O |
+| `src/logic/use-cases/` | Coordinate workspace operations and return results to commands |
+| `src/infrastructure/` | Read files, discover consumers, maintain catalogues, watch directories and run subprocesses |
+| `src/index.ts` | Public library API |
+| `tests/cli.test.mjs` | Built CLI smoke tests |
+
+Use cases can call infrastructure adapters. Adapters can use the pure logic modules. Keep terminal output in presentation and direct filesystem access in infrastructure. The architecture test checks these boundaries during the unit test run.
+
+For example, `set` and `watch` both call `prepareActivation`. It returns a report for display and an operation that holds the rendered files privately. Each command chooses how to present the report.
+
 
 Dependency direction: `cli → commands → {check, catalogue, workspace, core, interactive}`. Domain packages (`check`, `core`, `catalogue`, `workspace`) do not import `cli` or `commands`.
 
