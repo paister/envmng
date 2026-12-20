@@ -10,6 +10,9 @@ export const preview = (report: ActivationReport, dryRun: boolean) => {
     counts[action]++;
     lines.push(row(marks[action], path));
   }
+  for (const { path, action } of report.types) {
+    if (action === "create" || action === "update") lines.push(row(marks[action], path));
+  }
   lines.push(
     `${counts.update} updated, ${counts.create} created, ${counts.unchanged} unchanged, ${counts.skip} skipped.${dryRun ? " No files written." : ""}`,
   );

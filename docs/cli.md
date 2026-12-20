@@ -21,6 +21,7 @@ Every command supports `--help` / `-h`. The CLI uses the nearest ancestor contai
 | What's wrong with my profiles, declarations or schema rules? | `envmng check` |
 | How do I remove keys from a profile that no `.env.example` declares anymore? | `envmng prune local` |
 | How do I start a schema from the values I already have? | `envmng schema` |
+| How do I get typed, validated variables in my code? | `@generateTypes`, then `envmng check --fix` ([guide](./typed-env.md)) |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
 | Where does a central variable reach my code? | `envmng inspect DATABASE_URL` |
@@ -119,7 +120,7 @@ pnpm exec envmng set staging --strict --dry-run
 pnpm exec envmng set staging --strict
 ```
 
-Prepares the root and all discovered consumer outputs before writing. Changed files are replaced, unchanged files retain their timestamps, and root `.envmng` records the active profile after successful writes. A missing template leaves the existing output in place, potentially from another profile.
+Prepares the root and all discovered consumer outputs before writing. It also writes the [typed `env.ts` files](./typed-env.md) that `@generateTypes` asks for when they are missing or out of date, and lists them in `--dry-run`. Changed files are replaced, unchanged files retain their timestamps, and root `.envmng` records the active profile after successful writes. A missing template leaves the existing output in place, potentially from another profile.
 
 By default missing templates, unresolved placeholders, empty referenced central values and [schema findings](./check.md#describe-keys-with-schema-decorators) produce warnings. Unresolved placeholders render as empty strings. Use `check` for example drift and source analysis. A filesystem error during writing can leave some files updated.
 
@@ -335,7 +336,7 @@ Exits `0` after pruning, a dry run, or when there is nothing to remove; `1` when
 pnpm exec envmng check [name]
 ```
 
-Checks one profile or all profiles found at root and in consumers. Source comparison runs once across all consumers, independently of the selected profile. Read-only unless repairs are requested; never activates a profile.
+Checks one profile or all profiles found at root and in consumers. Source comparison and the check of [generated `env.ts` files](./typed-env.md#keep-the-file-current) run once across all consumers, independently of the selected profile. Read-only unless repairs are requested; never activates a profile.
 
 | Flag              | Effect                                                                                                                                               |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -345,7 +346,7 @@ Checks one profile or all profiles found at root and in consumers. Source compar
 | `--ignore KEY`    | Exclude a key, or a prefix such as `MASTRA_*`, from source/example comparison and its repairs only; repeatable. Adds to the keys in [`.envmngignore`](./check.md#ignore-keys-that-only-libraries-read). Does not suppress profile findings. |
 | `--include-tests` | Include test directories and test/spec files in source scanning.                                                                                     |
 | `--unused`        | Opt in to `declared_unused` warnings (example keys with no static source hit). Off by default — noisy for shared packages and dynamic access.        |
-| `--fix`           | Apply one catalogue/drift repair pass, then re-analyze changed files. Can overwrite assignments in other consumer profiles, even with a named check. |
+| `--fix`           | Apply one catalogue/drift repair pass, regenerate outdated typed `env.ts` files, then re-analyze changed files. Can overwrite assignments in other consumer profiles, even with a named check. |
 
 Exits `1` for errors, no discovered profiles, or strict-mode warnings; otherwise `0`. Repairs use the post-fix report, so writes do not imply success. See [Troubleshooting](./check.md) for codes, repair scope, and scan limits.
 

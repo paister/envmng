@@ -58,6 +58,7 @@ const outcome = (block: string, key: string, raw: string) => {
     .map((issue) => {
       if (issue.code === "required_empty") return "✗ required value missing or empty";
       if (issue.code === "invalid_type") return `✗ ${issue.refs![0]!.replace(/^[^:]+: /, "")}`;
+      if (issue.severity === "error") return `✗ ${issue.refs![0]}`;
       return `⚠ ${issue.refs![0]}`;
     })
     .join("; ");
@@ -90,6 +91,7 @@ describe("docs/schema.md", () => {
       string: ["minLength", "maxLength", "startsWith", "endsWith", "matches"],
       number: ["min", "max", "isInt"],
       port: ["min", "max"],
+      list: ["of", "separator", "minItems", "maxItems"],
     };
     for (const [type, names] of Object.entries(options))
       for (const name of names)
@@ -116,6 +118,10 @@ describe("docs/schema.md", () => {
       "example",
       "docs",
       "deprecated",
+      "default",
+      "buildtime",
+      "runtime",
+      "generateTypes",
     ])
       expect(used, `@${name}`).toContain(name);
   });

@@ -1104,3 +1104,135 @@ test("the CLI reference shows real prune output", (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trimEnd(), documented);
 });
+
+/** Copy the typed env example and make `envmng/runtime` resolve to this checkout's build. */
+const typedExample = (t) => {
+  const root = fixture(t);
+  cpSync(fileURLToPath(new URL("../examples/typed-env/", import.meta.url)), root, {
+    recursive: true,
+  });
+  mkdirSync(join(root, "node_modules"));
+  symlinkSync(
+    fileURLToPath(new URL("../", import.meta.url)),
+    join(root, "node_modules/envmng"),
+    "junction",
+  );
+  return root;
+};
+
+const runServer = (root, env = {}) => {
+  const result = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "--no-warnings", "src/server.ts"],
+    {
+      cwd: join(root, "apps/api"),
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { ...process.env, ENVMNG_PHASE: "", NEXT_PHASE: "", ...env },
+    },
+  );
+  assert.ifError(result.error);
+  return result;
+};
+
+/** The ```text block after `marker` in the example README. */
+const readmeBlock = (marker) => {
+  const readme = readFileSync(
+    new URL("../examples/typed-env/README.md", import.meta.url),
+    "utf8",
+  ).replace(/\r\n/g, "\n");
+  const start = readme.indexOf("```text\n", readme.indexOf(marker)) + "```text\n".length;
+  return readme.slice(start, readme.indexOf("```", start));
+};
+
+test("the typed env example is current, loads typed values and fails as its README shows", (t) => {
+  const root = typedExample(t);
+  run(root, "check", "local", "--strict");
+  run(root, "set", "local");
+
+  const ok = runServer(root);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout, readmeBlock("The API prints typed values"));
+  assert.doesNotMatch(ok.stdout, /local-only/);
+
+  const invalid = runServer(root, { PORT: "http", LOG_LEVEL: "verbose" });
+  assert.equal(invalid.status, 1);
+  assert.ok(invalid.stderr.includes(readmeBlock("lists every problem")), invalid.stderr);
+  assert.doesNotMatch(invalid.stderr, /local-only|verbose|http\b(?!s)/);
+
+  rmSync(join(root, "apps/api/.env"));
+  const missing = runServer(root, { DATABASE_URL: "" });
+  assert.equal(missing.status, 1);
+  assert.ok(missing.stderr.includes(readmeBlock("startup fails as well")), missing.stderr);
+  const build = runServer(root, { DATABASE_URL: "", ENVMNG_PHASE: "build" });
+  assert.equal(build.status, 0, build.stderr);
+  assert.match(build.stdout, /port 3000 with log level info/);
+
+  const rootExample = join(root, ".env.example");
+  writeFileSync(
+    rootExample,
+    readFileSync(rootExample, "utf8").replace("@default=3000", "@default=8080"),
+  );
+  const stale = executeCli(root, ["check", "local"], 1);
+  assert.equal(stale.stdout.split("\n\n")[0] + "\n", readmeBlock("out of date until"));
+  assert.match(run(root, "set", "local"), /apps\/api\/src\/env\.ts regenerated/);
+  run(root, "check", "local", "--strict");
+});
+
+test("check finds and fixes stale types, keeps foreign files and rejects exposed secrets", (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(join(root, ".env.example"), "HOST=\n");
+  writeFileSync(join(root, ".envmng.local"), "HOST=https://example.test\n");
+  writeFileSync(
+    join(app, ".env.example"),
+    [
+      "# @generateTypes(lang=ts, path=src/env.ts, source=process.env)",
+      "# @generateTypes(lang=ts, path=../outside/../../x.ts)",
+      "# ---",
+      "",
+      "# @type=url",
+      "URL={{HOST}}",
+      "# @sensitive",
+      "VITE_TOKEN=",
+      "# @sensitive @buildtime",
+      "BUILD_TOKEN=",
+    ].join("\n"),
+  );
+  writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}\nVITE_TOKEN=\nBUILD_TOKEN=\n");
+  const generated = join(app, "src/env.ts");
+  const codes = (args, status) =>
+    JSON.parse(executeCli(root, [...args, "--json"], status).stdout)
+      .reports.flatMap((report) => report.issues)
+      .filter((issue) => !["empty_value", "unused_in_profile"].includes(issue.code))
+      .map((issue) => `${issue.severity}:${issue.code}:${issue.key ?? issue.file}`);
+
+  assert.deepEqual(codes(["check", "local", "--no-source"], 1), [
+    "error:sensitive_exposed:BUILD_TOKEN",
+    "error:sensitive_exposed:VITE_TOKEN",
+    "error:invalid_types_config:web/.env.example",
+    "error:outdated_types:web/src/env.ts",
+  ]);
+  const preview = executeCli(root, ["set", "local", "--dry-run"]);
+  assert.match(preview.stdout, /\+ web\/src\/env\.ts/);
+  assert.equal(existsSync(generated), false);
+
+  const fixed = executeCli(root, ["check", "local", "--no-source", "--fix"], 1);
+  assert.match(fixed.stdout, /generated web\/src\/env\.ts/);
+  assert.match(readFileSync(generated, "utf8"), /URL: process\.env\.URL,/);
+  assert.equal(existsSync(join(root, "x.ts")), false);
+
+  // A formatter may rewrite the body; the recorded hash keeps the file current.
+  const reformatted = readFileSync(generated, "utf8").replace(/"/g, "'");
+  writeFileSync(generated, reformatted);
+  assert.doesNotMatch(executeCli(root, ["check", "local", "--no-source"], 1).stdout, /out of date/);
+  executeCli(root, ["check", "local", "--no-source", "--fix"], 1);
+  assert.equal(readFileSync(generated, "utf8"), reformatted);
+
+  writeFileSync(generated, "export const mine = 1;\n");
+  const foreign = executeCli(root, ["check", "local", "--no-source", "--fix", "--json"], 1);
+  assert.match(foreign.stdout, /web\/src\/env\.ts exists and was not generated by envmng/);
+  const set = executeCli(root, ["set", "local"]);
+  assert.match(set.stderr, /was not generated by envmng/);
+  assert.equal(readFileSync(generated, "utf8"), "export const mine = 1;\n");
+  assert.equal(existsSync(join(app, ".env")), true);
+});

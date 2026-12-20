@@ -10,8 +10,11 @@ Values are decoded the way the generated `.env` is loaded: quotes and inline com
 
 - [Writing decorators](#writing-decorators)
 - [Required values](#required-values): `@required`, `@optional`, `@defaultRequired`
-- [Types](#types): [`string`](#string), [`number`](#number), [`boolean`](#boolean), [`url`](#url), [`email`](#email), [`port`](#port), [`enum`](#enum), [other types](#other-types)
+- [Defaults](#defaults): `@default`
+- [Types](#types): [`string`](#string), [`number`](#number), [`boolean`](#boolean), [`url`](#url), [`email`](#email), [`port`](#port), [`enum`](#enum), [`list`](#list), [other types](#other-types)
 - [Sensitive values](#sensitive-values): `@sensitive`, `@public`, `@defaultSensitive`
+- [Build time and runtime](#build-time-and-runtime): `@buildtime`, `@runtime`
+- [Typed env files](#typed-env-files): `@generateTypes`
 - [Documentation](#documentation): descriptions, `@example`, `@docs`
 - [Deprecation](#deprecation): `@deprecated`
 - [Common mistakes](#common-mistakes)
@@ -81,9 +84,37 @@ SENTRY_DSN=
 | --- | --- |
 | (empty) | ✓ |
 
+## Defaults
+
+### `@default`
+
+`@default=value` is the value the [typed `env.ts`](./typed-env.md) uses when the key is missing or empty. A required key with a default therefore passes `check` when it is empty. The default must pass the key's `@type`; otherwise `check` warns and the runtime reports it.
+
+```dotenv
+# @required @type=port @default=3000
+PORT=
+```
+
+| Value | Result |
+| --- | --- |
+| (empty) | ✓ |
+| `8080` | ✓ |
+| `http` | ✗ must be a port number |
+
+```dotenv
+# @type=port @default=http
+PORT=
+```
+
+| Value | Result |
+| --- | --- |
+| `8080` | ⚠ @default is not a valid port: must be a port number; the default is not used |
+
+`check`, `set` and the generated `.env` files do not fill in defaults; only the runtime applies them, so the `.env` stays exactly what the profile says. Unquoted numbers are normalized (`@default=007` becomes `7`); quote a default to keep it as written: `@default="007"`.
+
 ## Types
 
-`@type=name` or `@type=name(options)` checks non-empty values.
+`@type=name` or `@type=name(options)` checks non-empty values. The [typed `env.ts`](./typed-env.md#types-in-code) also converts them: `number` and `port` become numbers, `boolean` becomes `true` or `false`, `list` becomes an array and `enum` a union of its members.
 
 ### `string`
 
@@ -297,9 +328,61 @@ LOG_LEVEL=
 | `INFO` | ✗ must be one of debug, info, warn, error |
 | `verbose` | ✗ must be one of debug, info, warn, error |
 
+### `list`
+
+Several values in one variable, separated by commas. Spaces around items and empty items are ignored, so `a, b,,c` holds `a`, `b` and `c`. The typed `env.ts` returns an array.
+
+| Option | Meaning |
+| --- | --- |
+| `of=type` | Every item must be a valid `string` (default), `number`, `boolean`, `url`, `email` or `port` |
+| `separator=text` | Split at `text` instead of `,` |
+| `minItems=n` | At least `n` items |
+| `maxItems=n` | At most `n` items |
+
+```dotenv
+# @type=list
+ALLOWED_ORIGINS=
+```
+
+| Value | Result |
+| --- | --- |
+| `https://a.example.com, https://b.example.com` | ✓ |
+| `single` | ✓ |
+
+```dotenv
+# @type=list(of=port)
+EXTRA_PORTS=
+```
+
+| Value | Result |
+| --- | --- |
+| `8080, 8443` | ✓ |
+| `8080, http` | ✗ item 2 must be a port number |
+
+```dotenv
+# @type=list(of=url, separator=;)
+WEBHOOK_URLS=
+```
+
+| Value | Result |
+| --- | --- |
+| `https://a.example.com/hook;https://b.example.com/hook` | ✓ |
+| `a.example.com/hook;https://b.example.com/hook` | ✗ item 1 must be an absolute URL with a scheme, such as https:// |
+
+```dotenv
+# @type=list(minItems=1, maxItems=3)
+ADMIN_EMAILS=
+```
+
+| Value | Result |
+| --- | --- |
+| `a@example.com, b@example.com` | ✓ |
+| `,` | ✗ must have at least 1 items |
+| `a, b, c, d` | ✗ must have at most 3 items |
+
 ### Other types
 
-varlock also defines `domain`, `ip`, `semver`, `isoDate`, `timeZone`, `uuid`, `md5`, `simpleObject`, `duration`, `array` and `record`. envmng accepts them so that varlock schemas load, but does not check them yet; `inspect` marks them as not checked.
+varlock also defines `domain`, `ip`, `semver`, `isoDate`, `timeZone`, `uuid`, `md5`, `simpleObject`, `duration`, `array` and `record`. envmng accepts them so that varlock schemas load, but does not check them yet; `inspect` marks them as not checked, and the typed `env.ts` returns their values as strings. For comma-separated values, use [`list`](#list).
 
 ```dotenv
 # @type=uuid
@@ -334,6 +417,74 @@ PUBLIC_SITE_URL=
 
 STRIPE_SECRET_KEY=
 ```
+
+A sensitive key must not reach a build or a browser. `check` reports an error when a `@sensitive` key is also [`@buildtime`](#build-time-and-runtime) or has a prefix that frameworks put into client bundles: `NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`, `NUXT_PUBLIC_`, `EXPO_PUBLIC_`, `REACT_APP_`, `VUE_APP_` or `GATSBY_`. Mark the key `@public` if its value is not a secret.
+
+```dotenv
+# @defaultSensitive
+# ---
+
+VITE_STRIPE_KEY=
+```
+
+| Value | Result |
+| --- | --- |
+| `pk_test_123` | ✗ its VITE_ prefix exposes it to client code |
+
+```dotenv
+# @defaultSensitive
+# ---
+
+# @public
+VITE_STRIPE_KEY=
+```
+
+| Value | Result |
+| --- | --- |
+| `pk_test_123` | ✓ |
+
+The typed `env.ts` also hides sensitive values when the env object is serialized or logged as a whole.
+
+## Build time and runtime
+
+Most variables are only needed when the app runs: database URLs, API secrets, ports. Some are needed while the app is built, such as `NEXT_PUBLIC_*` and `VITE_*` values that the bundler writes into client code. `@buildtime` marks those; `@runtime` is the default and can be written for clarity.
+
+The [typed `env.ts`](./typed-env.md#build-time-and-runtime) uses the phase: during a build it requires only `@buildtime` keys, so `next build` or `docker build` does not fail for a missing `DATABASE_URL` that only the running container receives. When the app starts, it requires the runtime keys. Values of the other phase are still checked when they are set.
+
+```dotenv
+# @buildtime @required @type=url
+NEXT_PUBLIC_API_URL=
+
+# @runtime @required @sensitive @type=url
+DATABASE_URL=
+```
+
+```dotenv
+# @buildtime @sensitive
+SENTRY_AUTH_TOKEN=
+```
+
+| Value | Result |
+| --- | --- |
+| `sntrys_123` | ✗ @buildtime puts it into the build output |
+
+`check` and `set` validate every key regardless of phase, because a profile describes the complete environment. Coolify distinguishes build and runtime variables in the same way.
+
+## Typed env files
+
+`@generateTypes` in the header of an `.env.example` generates a typed `env.ts` from the decorators above, with types, the rules, and validation when the app starts. See [Typed environment](./typed-env.md) for the options and examples.
+
+```dotenv
+# @generateTypes(lang=ts, path=src/env.ts)
+# ---
+
+# @required @type=port @default=3000
+PORT=
+```
+
+| Value | Result |
+| --- | --- |
+| `3000` | ✓ |
 
 ## Documentation
 
@@ -392,6 +543,7 @@ Each of these produces an `invalid_schema` warning, and only the affected rules 
 | `# @required strict` | Text that is not a decorator. Use a separate `# comment` or a plain comment line. |
 | `# @type=prot` | Unknown type; the warning suggests the closest name. |
 | `# @type=string(matches="[")` | The regular expression is invalid. |
+| `# @type=port @default=http` | The default does not pass the type. |
 
 ## Security
 

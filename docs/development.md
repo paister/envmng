@@ -53,11 +53,14 @@ See [Publishing](./publishing.md) for release metadata, verification, and npm pu
 | `src/logic/use-cases/` | Coordinate workspace operations and return results to commands |
 | `src/infrastructure/` | Read files, discover consumers, maintain catalogues, watch directories and run subprocesses |
 | `src/index.ts` | Public library API |
+| `src/runtime/` | `envmng/runtime` and `envmng/runtime/node`, shipped into applications: validation and conversion of values, the dotenv parser and the `.env` loader. Self-contained; only `node.ts` may import Node.js modules, so the rest runs in browsers and edge runtimes. `check` uses the same type rules from `runtime/types.ts`. |
+| `src/logic/core/typegen.ts` | Renders the typed `env.ts` for `@generateTypes`; `src/logic/use-cases/types.ts` compares it with the files on disk and writes it for `set` and `check --fix`. |
+| `examples/typed-env/` | Typed env workspace; a CLI test runs its API and compares the output in its README |
 | `tests/cli.test.mjs` | Built CLI smoke tests |
 | `examples/schema/` | Documented schema workspace; a CLI test runs it and compares its README output and the schema embedded in `docs/check.md` |
 | `docs/schema.md` | Schema reference; `src/logic/check/schema-docs.test.ts` runs every example table against the validator, and a CLI test compares its `inspect` and `check` output |
 
-Libraries under `src/lib/` only import their own files, and production code never imports `@env-spec/parser`. Use cases can call infrastructure adapters. Adapters can use the pure logic modules. Keep terminal output in presentation and direct filesystem access in infrastructure. The architecture test checks these boundaries during the unit test run.
+Libraries under `src/lib/` and the runtime under `src/runtime/` only import their own files, and production code never imports `@env-spec/parser`. A parity test compares `src/runtime/dotenv.ts` with the `dotenv` package. Use cases can call infrastructure adapters. Adapters can use the pure logic modules. Keep terminal output in presentation and direct filesystem access in infrastructure. The architecture test checks these boundaries during the unit test run.
 
 For example, `set` and `watch` both call `prepareActivation`. It returns a report for display and an operation that holds the rendered files privately. Each command chooses how to present the report.
 

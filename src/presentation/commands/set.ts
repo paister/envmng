@@ -30,5 +30,9 @@ export const setEnv = async (options: SetOptions) => {
     if (action === "create" || action === "update")
       console.log(row("✓", path + (action === "create" ? " created" : " updated")));
   }
+  for (const { path, action } of report.types) {
+    if (action === "create" || action === "update")
+      console.log(row("✓", `${path} ${action === "create" ? "generated" : "regenerated"}`));
+  }
   console.log(row("●", `Active env: ${name}`));
 };

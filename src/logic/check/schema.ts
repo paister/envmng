@@ -1,109 +1,28 @@
-import { parseEnvSchema, type EnvSchema, type SchemaType } from "../core/schema.ts";
+import {
+  parseEnvSchema,
+  publicPrefixOf,
+  type EnvSchema,
+  type SchemaItem,
+  type SchemaType,
+} from "../core/schema.ts";
 import { decodeEnvValue, parseEnvFile } from "../core/parse.ts";
 import { printable } from "../core/printable.ts";
 import { collectPlaceholders, renderTemplate } from "../core/render.ts";
 import type { CheckIssue, ProfileSnapshot } from "./analysis.ts";
+import {
+  isSupportedType,
+  SchemaProblem,
+  SUPPORTED_TYPES,
+  UNCHECKED_TYPES,
+  validateType,
+} from "../../runtime/types.ts";
 
-/** Problem in the schema itself (bad option, invalid pattern), not in a profile value. */
-class SchemaProblem extends Error {}
+const validatorFor = (name: string) =>
+  isSupportedType(name)
+    ? (value: string, type: SchemaType) => validateType(value, type)
+    : undefined;
 
-type Validator = (value: string, type: SchemaType) => string | null;
-
-const option = (type: SchemaType, name: string): unknown =>
-  Object.hasOwn(type.options, name) ? type.options[name] : undefined;
-
-const numberOption = (type: SchemaType, name: string): number | undefined => {
-  const value = option(type, name);
-  if (value === undefined) return undefined;
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) throw new SchemaProblem(`option ${name} must be a number`);
-  return parsed;
-};
-
-const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
-const INTEGER = /^[+-]?\d+$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const BOOLEAN = new Set(["true", "false", "1", "0", "yes", "no", "on", "off"]);
-
-const range = (value: number, type: SchemaType, defaults: { min?: number; max?: number } = {}) => {
-  const min = numberOption(type, "min") ?? defaults.min;
-  const max = numberOption(type, "max") ?? defaults.max;
-  if (min !== undefined && value < min) return `must be at least ${min}`;
-  if (max !== undefined && value > max) return `must be at most ${max}`;
-  return null;
-};
-
-const validators: Record<string, Validator> = {
-  string(value, type) {
-    const minLength = numberOption(type, "minLength");
-    const maxLength = numberOption(type, "maxLength");
-    const startsWith = option(type, "startsWith");
-    const endsWith = option(type, "endsWith");
-    const matches = option(type, "matches");
-    if (minLength !== undefined && value.length < minLength)
-      return `must have at least ${minLength} characters`;
-    if (maxLength !== undefined && value.length > maxLength)
-      return `must have at most ${maxLength} characters`;
-    if (startsWith !== undefined && !value.startsWith(String(startsWith)))
-      return `must start with "${String(startsWith)}"`;
-    if (endsWith !== undefined && !value.endsWith(String(endsWith)))
-      return `must end with "${String(endsWith)}"`;
-    if (matches !== undefined) {
-      let pattern: RegExp;
-      try {
-        pattern = new RegExp(String(matches));
-      } catch {
-        throw new SchemaProblem("option matches is not a valid regular expression");
-      }
-      if (!pattern.test(value)) return `must match /${String(matches)}/`;
-    }
-    return null;
-  },
-  number(value, type) {
-    if (!NUMBER.test(value.trim())) return "must be a number";
-    if (option(type, "isInt") === true && !INTEGER.test(value.trim())) return "must be an integer";
-    return range(Number(value), type);
-  },
-  boolean: (value) =>
-    BOOLEAN.has(value.trim().toLowerCase())
-      ? null
-      : "must be true, false, 1, 0, yes, no, on or off",
-  url: (value) =>
-    value.includes("://") && URL.canParse(value)
-      ? null
-      : "must be an absolute URL with a scheme, such as https://",
-  email: (value) => (EMAIL.test(value) ? null : "must be an email address"),
-  port(value, type) {
-    if (!INTEGER.test(value.trim())) return "must be a port number";
-    return range(Number(value), type, { min: 0, max: 65535 });
-  },
-  enum(value, type) {
-    if (!type.args.length) throw new SchemaProblem("enum needs at least one member");
-    const members = type.args.map(String);
-    return members.includes(value) ? null : `must be one of ${members.join(", ")}`;
-  },
-};
-
-const validatorFor = (name: string): Validator | undefined =>
-  Object.hasOwn(validators, name) ? validators[name] : undefined;
-
-/** Data types that envmng validates. */
-export const SUPPORTED_TYPES: readonly string[] = Object.keys(validators);
-
-/** varlock data types that envmng accepts without checking them. */
-export const UNCHECKED_TYPES: readonly string[] = [
-  "domain",
-  "ip",
-  "semver",
-  "isoDate",
-  "timeZone",
-  "uuid",
-  "md5",
-  "simpleObject",
-  "duration",
-  "array",
-  "record",
-];
+export { SUPPORTED_TYPES, UNCHECKED_TYPES };
 
 const distance = (a: string, b: string) => {
   const row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -147,6 +66,27 @@ export type SchemaTarget = {
   usage: string;
   /** Keys whose value could not be rendered; other findings already cover them. */
   skip?: ReadonlySet<string>;
+};
+
+/** Why a sensitive key would end up in a build or client bundle, or null. */
+const exposureOf = (item: SchemaItem): string | null => {
+  if (!item.sensitive) return null;
+  const prefix = publicPrefixOf(item.key);
+  if (prefix) return `its ${prefix} prefix exposes it to client code`;
+  if (item.phase === "build") return "@buildtime puts it into the build output";
+  return null;
+};
+
+/** Why a `@default` value fails its own `@type`, or null. */
+const checkDefault = (value: string, item: SchemaItem): string | null => {
+  if (!item.type || !validatorFor(item.type.name)) return null;
+  try {
+    const reason = validateType(value, item.type);
+    return reason ? `is not a valid ${item.type.name}: ${reason}; the default is not used` : null;
+  } catch (error) {
+    if (error instanceof SchemaProblem) return null;
+    throw error;
+  }
 };
 
 /**
@@ -198,10 +138,30 @@ export const analyzeSchema = ({
         refs: [reason],
       });
     }
+    const exposure = exposureOf(item);
+    if (exposure)
+      issues.push({
+        severity: "error",
+        code: "sensitive_exposed",
+        message: `${key} is @sensitive but ${exposure}; mark it @public if it is not a secret`,
+        file: schemaFile,
+        key,
+        refs: [exposure],
+      });
+    const defaultProblem = item.default === null ? null : checkDefault(item.default, item);
+    if (defaultProblem)
+      issues.push({
+        severity: "warning",
+        code: "invalid_schema",
+        message: `${schemaFile}: @default for ${key} ${defaultProblem}`,
+        file: schemaFile,
+        key,
+        refs: [`@default ${defaultProblem}`],
+      });
     if (values === null || skip?.has(key)) continue;
     const value = values.get(key) ?? "";
     if (value === "") {
-      if (item.required)
+      if (item.required && item.default === null)
         issues.push({
           severity: "error",
           code: "required_empty",

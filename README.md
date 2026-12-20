@@ -77,6 +77,29 @@ DB_HOST=
 
 Add a new key with its rule in one step: `npx envmng add local --key API_URL --value https://api.example.test --schema "@required @type=url"` checks the value before writing. Start from the values you already have: `npx envmng schema` suggests `@required`, `@sensitive` and type rules for the root and every app from your profiles, and `--write` adds them. `set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. The [schema reference](./docs/schema.md) shows every decorator, type and option with example values and results, and the [schema example](./examples/schema/) for a complete workspace with a valid and a broken profile.
 
+## Typed variables in code
+
+Add `# @generateTypes(lang=ts, path=src/env.ts)` to the header of an app's `.env.example`, and `check --fix` or `set` generates a checked-in `env.ts` with types, defaults and validation from the decorators:
+
+```dotenv
+# @generateTypes(lang=ts, path=src/env.ts)
+# ---
+
+# @required @sensitive @type=url
+DATABASE_URL={{DATABASE_URL}}
+
+# @type=port @default=3000
+PORT={{PORT}}
+```
+
+```ts
+import { env } from "./env.ts";
+
+server.listen(env.PORT); // number, with autocomplete
+```
+
+Importing it loads `.env` (for Node.js backends), converts values and stops the app at startup with a list of every invalid key, never the values. `@buildtime` separates values needed during `next build` or `docker build` from runtime secrets, and `check` rejects `@sensitive` keys that would end up in a build or a `VITE_`/`NEXT_PUBLIC_` bundle. Next.js, Vite and edge runtimes read their own env through the same file, without plugins. See [Typed environment](./docs/typed-env.md) and the [typed env example](./examples/typed-env/).
+
 ## Preview or run a profile
 
 ```bash
@@ -111,12 +134,12 @@ A passing `check` can still mean several apps depend on a key. Before renaming i
 | ------------------------------ | ------------------------------------------------------- |
 | `init [name]`                  | Create, check, and activate a profile; default: `local` |
 | `create <name>`                | Create missing profile files from examples              |
-| `check [name]`                 | Validate one or all profiles and source declarations    |
+| `check [name]`                 | Validate profiles, source declarations and generated `env.ts` files |
 | `list [--json]`                | Show profile names, template coverage and key counts    |
 | `current`                      | Print the active name for scripts                       |
 | `switch [--strict]`            | Choose, preview and confirm a profile interactively     |
 | `watch [name]`                 | Activate and regenerate on valid edits                  |
-| `set <name>`                   | Generate `.env` files from a profile                    |
+| `set <name>`                   | Generate `.env` files (and typed `env.ts` files) from a profile |
 | `run <name> -- <command>`       | Run with profile variables in memory, optionally per app |
 | `inspect <key>`                | Trace a central key through templates to source locations |
 | `matrix [--profiles]`          | List references by app or availability by profile       |
@@ -144,6 +167,8 @@ envmng writes plaintext files; it is not a secret store. Keep central profiles a
 - [Everyday workflows](./docs/workflows.md)
 - [CLI reference](./docs/cli.md)
 - [Validation and troubleshooting](./docs/check.md)
+- [Schema reference](./docs/schema.md)
+- [Typed environment](./docs/typed-env.md)
 - [Library API](./docs/library.md)
 - [Development](./docs/development.md)
 

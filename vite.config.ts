@@ -2,7 +2,12 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   pack: {
-    entry: ["src/index.ts", "src/envmng.ts"],
+    entry: {
+      index: "src/index.ts",
+      envmng: "src/envmng.ts",
+      runtime: "src/runtime/index.ts",
+      "runtime-node": "src/runtime/node.ts",
+    },
     dts: true,
     format: ["esm"],
     sourcemap: true,

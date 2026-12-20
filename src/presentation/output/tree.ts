@@ -20,6 +20,9 @@ const CODE_LABEL: Record<CheckIssueCode, string> = {
   deprecated_key: "deprecated, still referenced",
   invalid_schema: "invalid schema",
   unused_in_profile: "in no .env.example, unused in profile",
+  sensitive_exposed: "secret exposed to build or client",
+  outdated_types: "generated types missing or out of date",
+  invalid_types_config: "cannot generate env.ts",
 };
 
 const COLLAPSE_AFTER = 8;
