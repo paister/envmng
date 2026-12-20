@@ -1,6 +1,8 @@
 import { readOptional as read } from "../../infrastructure/workspace/files.ts";
 import { join } from "node:path";
 import { isEmptyEnvValue } from "../check/analysis.ts";
+import { analyzeProfileSchema } from "../check/schema.ts";
+import { openWorkspace } from "../../infrastructure/workspace/snapshot.ts";
 import { assertEnvName, namedEnvFile } from "../core/names.ts";
 import { parseEnvFile } from "../core/parse.ts";
 import { collectPlaceholders, renderTemplate } from "../core/render.ts";
@@ -63,3 +65,11 @@ export const planEnvironment = (root: string, name: string) => {
     } as const;
   });
 };
+
+/** Schema findings for one profile, root and consumers, without values. */
+export const checkProfileSchema = (root: string, name: string) =>
+  analyzeProfileSchema(openWorkspace(root, name).snapshot(name)).issues.map(
+    ({ severity, code, key, file, message }) => ({ severity, code, key, file, message }),
+  );
+
+export type SchemaFinding = ReturnType<typeof checkProfileSchema>[number];

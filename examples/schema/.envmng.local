@@ -1,0 +1,7 @@
+# Synthetic values for the example. Never commit real profiles.
+DATABASE_URL=postgres://app:example-password@localhost:5432/app
+PORT=3000
+LOG_LEVEL=debug
+SESSION_SECRET=example-session-secret-0123456789abcdef
+ENABLE_METRICS=false
+DB_HOST=

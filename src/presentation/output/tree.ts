@@ -15,6 +15,10 @@ const CODE_LABEL: Record<CheckIssueCode, string> = {
   drift_app_key: "drift vs app .env.example",
   used_missing: "used in source, missing from .env.example",
   declared_unused: "in .env.example, unused in source",
+  required_empty: "required value missing or empty",
+  invalid_type: "value does not match @type",
+  deprecated_key: "deprecated, still referenced",
+  invalid_schema: "invalid schema",
 };
 
 const COLLAPSE_AFTER = 8;
@@ -65,7 +69,7 @@ const renderIssueNodes = (
     const refs = verbose ? (issue.refs ?? []) : [];
     const hasRefs = refs.length > 0;
 
-    push(lines, prefix, isLastIssue && !hasRefs, issueLabel(issue));
+    push(lines, prefix, isLastIssue, issueLabel(issue));
 
     if (!hasRefs) return;
 

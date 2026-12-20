@@ -59,6 +59,24 @@ Apps load the generated `.env` files with their usual framework or runtime loade
 
 Run `npx envmng watch local` to activate the profile and regenerate changed files as you edit profiles and templates. Missing templates or keys block updates. Empty values warn and are written unless you pass `--strict`. The [watch log](docs/cli.md#watch) groups warnings by application and timestamps each refresh. Use `--verbose` for key names and unchanged paths. Switching profiles stops the watcher. Restart apps that only read their environment at startup.
 
+## Validate values with a schema
+
+Describe keys in the root `.env.example` with schema decorator comments. The syntax is compatible with [`@env-spec`](https://varlock.dev/env-spec/overview/), so varlock schemas work too. Describe app values, such as `API_URL=https://{{HOST}}/api` or app-only keys, in that app's `.env.example`; they are checked after rendering. `check` then reports missing required values and values that do not match their type, without printing them.
+
+```dotenv
+# Connection string for the main database
+# @required @type=url
+DATABASE_URL=
+
+# @type=port @example=3000
+PORT=
+
+# @deprecated="use DATABASE_URL"
+DB_HOST=
+```
+
+Add a new key with its rule in one step: `npx envmng add local --key API_URL --value https://api.example.test --schema "@required @type=url"` checks the value before writing. Start from the values you already have: `npx envmng schema` suggests `@required`, `@sensitive` and type rules for the root and every app from your profiles, and `--write` adds them. `set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. The [schema reference](./docs/schema.md) shows every decorator, type and option with example values and results, and the [schema example](./examples/schema/) for a complete workspace with a valid and a broken profile.
+
 ## Preview or run a profile
 
 ```bash
@@ -76,7 +94,8 @@ Both commands leave generated files and the active profile untouched. With `--ap
 | Which profile name should my script use? | `envmng current` |
 | How can I preview and confirm a profile interactively? | `envmng switch` |
 | How can I keep generated files in sync while editing? | `envmng watch local` |
-| What's wrong with my profiles or declarations? | `envmng check` |
+| What's wrong with my profiles, declarations or schema rules? | `envmng check` |
+| How do I start a schema from the values I already have? | `envmng schema` |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
 | Where does a central variable reach my code? | `envmng inspect DATABASE_URL` |
@@ -100,10 +119,11 @@ A passing `check` can still mean several apps depend on a key. Before renaming i
 | `run <name> -- <command>`       | Run with profile variables in memory, optionally per app |
 | `inspect <key>`                | Trace a central key through templates to source locations |
 | `matrix [--profiles]`          | List references by app or availability by profile       |
+| `schema [--write]`             | Suggest schema decorators from profile values           |
 | `status`                       | Check generated files against the active profile        |
 | `diff <from> <to>`             | Compare rendered profiles by key, with values hidden    |
 | `diff --active`                | Compare files on disk with the active profile           |
-| `add [name]` / `remove <name>` | Manage central values                                   |
+| `add [name]` / `remove <name>` | Manage central values, optionally with `--schema` rules |
 | `format`                       | Sort assignments within comment groups                  |
 | `delete <name>`                | Delete profile files                                    |
 

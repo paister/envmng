@@ -18,7 +18,8 @@ Every command supports `--help` / `-h`. The CLI uses the nearest ancestor contai
 | Which profile name should my script use? | `envmng current` |
 | How can I preview and confirm a profile interactively? | `envmng switch` |
 | How can I keep generated files in sync while editing? | `envmng watch local` |
-| What's wrong with my profiles or declarations? | `envmng check` |
+| What's wrong with my profiles, declarations or schema rules? | `envmng check` |
+| How do I start a schema from the values I already have? | `envmng schema` |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
 | Where does a central variable reach my code? | `envmng inspect DATABASE_URL` |
@@ -86,7 +87,7 @@ pnpm exec envmng watch
 
 Starts by activating the selected profile, which can overwrite generated files. Empty referenced values such as `PORT=` warn and render as empty by default. Use `--strict` to reject them, or `--verbose` (`-v`) to see affected keys instead of counts. Initial validation failures exit before watching. For `prod`, confirm once at startup or pass `--yes` (`-y`). Subsequent valid saves update files automatically without further confirmation.
 
-The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates and unresolved placeholders always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
+The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates, unresolved placeholders and [schema](./check.md#describe-keys-with-schema-decorators) errors always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
 
 At startup, the summary counts consumer applications and distinct central variables. The warning counts applications with at least one empty reference. For example, saving a template produces the following output.
 
@@ -119,12 +120,12 @@ pnpm exec envmng set staging --strict
 
 Prepares the root and all discovered consumer outputs before writing. Changed files are replaced, unchanged files retain their timestamps, and root `.envmng` records the active profile after successful writes. A missing template leaves the existing output in place, potentially from another profile.
 
-By default missing templates, unresolved placeholders and empty referenced central values produce warnings. Unresolved placeholders render as empty strings. Use `check` for example drift and source analysis. A filesystem error during writing can leave some files updated.
+By default missing templates, unresolved placeholders, empty referenced central values and [schema findings](./check.md#describe-keys-with-schema-decorators) produce warnings. Unresolved placeholders render as empty strings. Use `check` for example drift and source analysis. A filesystem error during writing can leave some files updated.
 
 | Flag | Effect |
 | --- | --- |
 | `--dry-run` | Preview creation (+), updates (~), unchanged files (=) and skips (!). No writes or production prompt. |
-| `--strict` | Fail before writing on any rendering warning. Also returns failure for a preview with warnings. |
+| `--strict` | Fail before writing on any rendering warning or schema finding. Also returns failure for a preview with warnings. |
 | `--yes`, `-y` | Skip confirmation for `prod`. Required to apply it without a TTY. |
 | `--verbose`, `-v` | Show affected keys instead of counts. Strict mode and previews include keys automatically. |
 
@@ -143,7 +144,7 @@ By default the command runs at the workspace root with the central profile parse
 | --- | --- |
 | `--app <path>` | Select a discovered consumer relative to the workspace root. |
 | `--override` | Let profile assignments replace inherited variables, including empty ones. |
-| `--strict` | Reject empty referenced central values. |
+| `--strict` | Reject empty referenced central values and any schema finding. Schema errors print as warnings otherwise. |
 | `--yes`, `-y` | Skip the production prompt for `prod`. |
 | `--verbose`, `-v` | Print execution details and warning keys to stderr without values. |
 
@@ -169,6 +170,8 @@ Static references
 Impact: 1 app, 1 template, 1 source reference
 ```
 
+When the root `.env.example` describes the key with [schema decorators](./check.md#describe-keys-with-schema-decorators), a `Schema` block lists its description, type, required and sensitive flags, example, documentation links and deprecation. An `App rules` block lists [app rules](./check.md#rules-for-app-values) for consumer keys built from this key, such as `API_BASE_URL=http://localhost:{{PORT}}/api`.
+
 Use the central name as the argument. Each link identifies the profile, consumer and local assignment. Multiple placeholders in a value can link the same assignment to different central keys. Repeated references to one key in that assignment count once. Counts cover distinct consumers, template files and static accesses. A source location shared by several profiles counts once. Paths start at the workspace root. Line and column numbers start at one and point to the beginning of the access.
 
 Only linked consumers are scanned. Test files are excluded unless you pass `--include-tests`. The [source scan limits](./check.md#understand-source-scan-limits) apply. A static match cannot prove a code path runs. An unknown central key returns a successful empty lookup with `found: false` in JSON.
@@ -185,6 +188,25 @@ Rows include root example keys, central profile keys and placeholders in consume
 - By app, ✓ means at least one named template references the central key. A dot (·) means no such reference was found. This view does not scan source code.
 - With `--profiles`, ✓ means set, ○ means empty and × means absent from that central profile. A missing central file also yields ×. Use `check` to diagnose missing files.
 
+## schema
+
+```bash
+pnpm exec envmng schema
+pnpm exec envmng schema -p local -p staging --write
+```
+
+Suggests [schema decorators](./check.md#describe-keys-with-schema-decorators) for the root `.env.example`, learned from central profile values, and for each consumer `.env.example`, learned from its [rendered values](./check.md#rules-for-app-values). By default it reads every root `.envmng.<name>`; `--profile` (`-p`, repeatable) selects profiles. Consumer keys that only pass a central value through, such as `PORT={{PORT}}`, get no suggestions because the root rule covers them.
+
+| Rule | Suggested when |
+| --- | --- |
+| `@required` | Every selected profile sets a non-empty value. `@optional` instead when the header sets `@defaultRequired` and a value is empty. |
+| `@sensitive` | The name contains `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PRIVATE`, `CREDENTIAL` or `API_KEY`, ends in `_KEY`, or a value is a URL with a password. A consumer key is also sensitive when its template references such a central key or one marked `@sensitive`. `@public` instead when the header sets `@defaultSensitive`. |
+| `@type` | Every non-empty value fits the type, checked in this order: `boolean` (`true`/`false`), `port` (name contains `PORT`, integer up to 65535), `number`, `url` (contains `://`), `email`. |
+
+A key keeps every decorator kind it already has, so running the command again adds nothing new. Enums, string rules and `@deprecated` are left to you. The output lists keys and rules but never values.
+
+Without `--write`, the command only prints the suggestions. With `--write`, it adds one comment line directly above each key and keeps existing comments and line endings. It prepares and verifies every file first and writes nothing when an example has syntax errors or a suggestion would not attach to its key. Review the change before committing: suggestions reflect today's values, not the intended contract. Add `--json` for `profiles`, `files` (each with `file` and `suggestions` of key and decorators) and `written`.
+
 ## JSON output
 
 Append `--json` to any command below for one JSON document on stdout. Reports omit assignment values and source text. Invalid arguments and operational errors go to stderr. Check the exit status separately.
@@ -195,7 +217,8 @@ Append `--json` to any command below for one JSON document on stdout. Reports om
 | `check` | `ok`, `reports` with issues and counts, and `fixed` with repair messages. With no discovered profiles, `error` explains the failure. |
 | `status` | `profile`, `pending`, and `files` with path, existence flag and planned action |
 | `diff` | `from`, `to`, and `files` with optional notes and per-key changes (+, - or ~). Incompatible with `--show-values`. |
-| `inspect` | `key`, `found`, `profiles`, `links`, `sources` and `impact` |
+| `inspect` | `key`, `found`, `profiles`, `schema`, `links`, `appRules`, `sources` and `impact`. `schema` is null without a root example entry; otherwise it has `description`, `required`, `sensitive`, `type`, `typeChecked`, `example`, `docs` and `deprecated`. `appRules` lists consumer keys with decorators that use the key, with `consumer`, `localKey`, `required`, `sensitive`, `type` and `deprecated`. |
+| `schema` | `profiles`, `files` with `file` and `suggestions` (key and decorators), and `written` |
 | `matrix` | `mode`, `columns` and `rows`. Each row has a key and cells in column order. Cells are `referenced` or `none` for apps and `set`, `empty` or `missing` for profiles. |
 
 ```bash
@@ -233,6 +256,7 @@ Both commands are read-only and exit successfully even when differences are foun
 
 ```bash
 pnpm exec envmng add [name] --key KEY --value VALUE
+pnpm exec envmng add local --key API_URL --value https://api.example.test --schema "@required @type=url"
 ```
 
 Upserts the selected root profile assignment (creating the file if needed and removing duplicate assignments for that key). If root `.env.example` exists and lacks the key, it always receives `KEY=` with an empty value; existing example values stay unchanged. A missing root example is skipped, not created. Consumer templates are not updated.
@@ -245,9 +269,12 @@ Prefer editing private profiles for secrets. Command-line values may appear in s
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--key KEY`       | Assignment key.                                                                                                                                                                |
 | `--value VALUE`   | Assignment value; `--value ''` sets an empty value.                                                                                                                            |
+| `--schema TEXT`   | [schema decorators](./schema.md) for the key, such as `"@required @type=url"`. Added as one comment line above the key in root `.env.example`. |
 | `--sync-profiles` | Opt in to copying the same value into other existing root profiles missing the key, potentially including production. Existing values stay unchanged; no profile is activated. |
 
-Missing name, key, or value is prompted interactively; supply all three without a TTY. Values use dotenv-compatible quoting; already-quoted input is preserved. Unquoted values that cannot round-trip on one assignment line are rejected (for example, literal `\n` combined with an actual newline).
+With `--schema`, `add` checks everything before changing a file: the text must be a list of decorators, root `.env.example` must exist and parse, the key must not already have a rule of the same kind (`@required`/`@optional`, `@sensitive`/`@public`, `@type`, …), and the value must satisfy the new rules. Otherwise it exits with code 1, names the rule without the value, and writes nothing. Existing rules are never overwritten; edit them in the file. To add root rules for many keys at once, use [`schema`](#schema).
+
+Missing name, key, or value is prompted interactively; supply all three without a TTY. The interactive mode also asks for an optional schema; Enter skips it. Values use dotenv-compatible quoting; already-quoted input is preserved. Unquoted values that cannot round-trip on one assignment line are rejected (for example, literal `\n` combined with an actual newline).
 
 ## remove
 

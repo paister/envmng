@@ -2,6 +2,9 @@ import { parse as parseDotenv } from "dotenv";
 
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/** Decode one raw assignment value the way dotenv loads it (quotes, inline comments). */
+export const decodeEnvValue = (raw: string): string => parseDotenv(`VALUE=${raw}`).VALUE ?? "";
+
 /** Parse a dotenv-style file into a Map (first assignment wins; comments ignored). */
 export const parseEnvFile = (text: string): Map<string, string> => {
   const out = new Map<string, string>();

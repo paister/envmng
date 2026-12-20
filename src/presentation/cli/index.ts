@@ -10,6 +10,7 @@ import { formatEnv } from "../commands/format.ts";
 import { initEnv } from "../commands/init.ts";
 import { removeEnvVar } from "../commands/remove.ts";
 import { showStatus, showDiff } from "../commands/inspect.ts";
+import { showSchemaSuggestions } from "../commands/schema.ts";
 import { runEnv } from "../commands/run.ts";
 import { showProfiles, switchProfile } from "../commands/profiles.ts";
 import { watchProfile } from "../commands/watch.ts";
@@ -65,7 +66,11 @@ export const runCli = async (
       .command(
         "switch",
         "Choose a profile interactively, preview and confirm activation",
-        (y) => y.option("strict", { type: "boolean", describe: "Reject rendering warnings" }),
+        (y) =>
+          y.option("strict", {
+            type: "boolean",
+            describe: "Reject rendering warnings and schema findings",
+          }),
         (args) => switchProfile(root, !!args.strict),
       )
       .command(
@@ -77,7 +82,10 @@ export const runCli = async (
               type: "string",
               describe: "Profile to watch (default: active profile)",
             })
-            .option("strict", { type: "boolean", describe: "Reject empty referenced values" })
+            .option("strict", {
+              type: "boolean",
+              describe: "Reject empty referenced values and schema warnings",
+            })
             .option("verbose", {
               type: "boolean",
               alias: "v",
@@ -119,6 +127,30 @@ export const runCli = async (
             })
             .option("json", jsonOption),
         (args) => showMatrix(root, !!args.profiles, !!args.json),
+      )
+      .command(
+        "schema",
+        "Suggest schema decorators for the root .env.example from profile values",
+        (y) =>
+          y
+            .option("profile", {
+              alias: "p",
+              type: "string",
+              array: true,
+              describe: "Profile to learn from; repeatable (default: all central profiles)",
+            })
+            .option("write", {
+              type: "boolean",
+              describe: "Add the suggestions to the root .env.example",
+            })
+            .option("json", jsonOption),
+        (args) =>
+          showSchemaSuggestions({
+            root,
+            profiles: args.profile?.map(String),
+            write: !!args.write,
+            json: !!args.json,
+          }),
       )
       .command(
         "status",
@@ -215,7 +247,10 @@ export const runCli = async (
               describe: "Consumer path relative to the workspace root",
             })
             .option("override", { type: "boolean", describe: "Replace inherited variables" })
-            .option("strict", { type: "boolean", describe: "Reject empty referenced values" })
+            .option("strict", {
+              type: "boolean",
+              describe: "Reject empty referenced values and schema findings",
+            })
             .option("yes", { alias: "y", type: "boolean", describe: "Skip prod confirmation" })
             .option("verbose", {
               alias: "v",
@@ -248,7 +283,7 @@ export const runCli = async (
             })
             .option("strict", {
               type: "boolean",
-              describe: "Abort before writing on rendering warnings",
+              describe: "Abort before writing on rendering warnings or schema findings",
             })
             .option("yes", {
               alias: "y",
@@ -296,12 +331,20 @@ export const runCli = async (
               describe:
                 "Also copy the value to other root .envmng.{name} profiles that lack the key",
             })
+            .option("schema", {
+              type: "string",
+              describe: "schema decorators for the key in root .env.example",
+            })
             .example("$0 add local --key NODE_ENV --value development", "Root catalogue + profile")
             .example(
               "$0 add local --key MY_KEY --value 'x' --sync-profiles",
               "Also sync other profiles",
             )
-            .example("$0 add", "Interactive: asks name, key, value"),
+            .example(
+              "$0 add local --key API_URL --value https://api.example.test --schema '@required @type=url'",
+              "Declare a rule and check the value against it",
+            )
+            .example("$0 add", "Interactive: asks name, key, value and schema"),
         async (args) => {
           const resolved = await resolveAddInput({
             root,
@@ -309,6 +352,7 @@ export const runCli = async (
             key: args.key === undefined ? undefined : String(args.key),
             value: args.value === undefined ? undefined : String(args.value),
             syncProfiles: Boolean(args["sync-profiles"]),
+            schema: args.schema === undefined ? undefined : String(args.schema),
           });
           await addEnvKey(resolved);
         },
@@ -363,7 +407,7 @@ export const runCli = async (
             .option("strict", {
               type: "boolean",
               default: false,
-              describe: "Treat warnings (empty values, key drift, …) as failures",
+              describe: "Treat warnings (empty values, key drift, schema, …) as failures",
             })
             .option("verbose", {
               alias: "v",

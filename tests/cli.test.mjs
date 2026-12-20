@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   statSync,
   symlinkSync,
@@ -561,4 +562,382 @@ test("watch --strict rejects empty values and default watch still requires compl
   assert.match(executeCli(root, ["watch", "local"], 1).stderr, /missing template/);
   for (const path of [".env", ".envmng", "web/.env"])
     assert.equal(existsSync(join(root, path)), false);
+});
+
+test("schema decorators validate values in check, set, watch and run without exposing them", (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(
+    join(root, ".env.example"),
+    [
+      "# Public host name",
+      "# @required @type=url @docs(https://example.test/host)",
+      "HOST=",
+      "# @type=port",
+      "PORT=",
+      '# @deprecated="use HOST"',
+      "LEGACY=",
+    ].join("\n"),
+  );
+  writeFileSync(join(root, ".envmng.local"), "HOST=private host\nPORT=private-port\nLEGACY=x\n");
+  writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}\nOLD={{LEGACY}}");
+
+  const checked = executeCli(root, ["check", "local", "--no-source", "--json"], 1);
+  assert.doesNotMatch(checked.stdout, /private/);
+  const issues = JSON.parse(checked.stdout).reports[0].issues;
+  assert.deepEqual(
+    issues.map((issue) => `${issue.severity}:${issue.code}:${issue.key}`),
+    ["error:invalid_type:HOST", "warning:deprecated_key:LEGACY", "error:invalid_type:PORT"],
+  );
+  assert.match(
+    executeCli(root, ["check", "local", "--no-source"], 1).stdout,
+    /does not match @type/,
+  );
+
+  const strict = executeCli(root, ["set", "local", "--strict"], 1);
+  assert.match(strict.stderr, /HOST in \.envmng\.local is not a valid url/);
+  assert.doesNotMatch(strict.stdout + strict.stderr, /private/);
+  assert.equal(existsSync(join(root, ".env")), false);
+  assert.match(executeCli(root, ["watch", "local", "--yes"], 1).stderr, /not a valid port/);
+  assert.equal(existsSync(join(root, ".env")), false);
+  executeCli(root, ["run", "local", "--strict", "--", process.execPath, "-e", ""], 1);
+
+  const relaxed = executeCli(root, ["set", "local"]);
+  assert.match(relaxed.stderr, /not a valid url/);
+  assert.equal(existsSync(join(root, ".env")), true);
+
+  const inspected = JSON.parse(run(root, "inspect", "HOST", "--json")).schema;
+  assert.deepEqual(inspected, {
+    description: "Public host name",
+    required: true,
+    sensitive: false,
+    type: "url",
+    typeChecked: true,
+    example: null,
+    docs: ["https://example.test/host"],
+    deprecated: null,
+  });
+  assert.match(run(root, "inspect", "HOST"), /Schema\n {2}Public host name\n {2}url {2}required/);
+
+  writeFileSync(join(root, ".envmng.local"), "HOST=https://example.test\nPORT=8080\nLEGACY=\n");
+  writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}");
+  run(root, "check", "local", "--no-source", "--strict");
+  run(root, "set", "local", "--strict");
+});
+
+test("the documented schema example passes, fails and prints as its README shows", (t) => {
+  const example = fileURLToPath(new URL("../examples/schema/", import.meta.url));
+  const text = (file) => readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const schema = text(join(example, ".env.example"));
+  const docs = text(new URL("../docs/check.md", import.meta.url));
+  assert.ok(
+    docs.includes("```dotenv\n" + schema + "```"),
+    "docs/check.md embeds the example schema",
+  );
+
+  const root = fixture(t);
+  cpSync(example, root, { recursive: true });
+  const envmng = (args, expected = 0) => {
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, expected, result.stdout + result.stderr);
+    return result;
+  };
+
+  envmng(["check", "local", "--strict"]);
+  envmng(["set", "local", "--strict"]);
+  assert.match(readFileSync(join(root, "apps/api/.env"), "utf8"), /^PORT=3000$/m);
+  const inspected = envmng(["inspect", "DATABASE_URL"]).stdout;
+  assert.match(
+    inspected,
+    /Connection string for the main database\n {2}url {2}required {2}sensitive/,
+  );
+  assert.match(inspected, /docs: https:\/\/www\.postgresql\.org/);
+
+  assert.match(
+    envmng(["inspect", "PORT"]).stdout,
+    /App rules\n {2}apps\/api\/\.env\.example {2}API_BASE_URL {2}url {2}required\n/,
+  );
+  const broken = envmng(["check", "broken", "-v"], 1).stdout.trimEnd();
+  const readme = text(join(example, "README.md"));
+  const [suggested, documented] = [...readme.matchAll(/```text\n([\s\S]*?)\n```/g)].map(
+    (match) => match[1],
+  );
+  assert.equal(broken, documented, "examples/schema/README.md shows the current check output");
+  assert.equal(
+    envmng(["schema", "-p", "local"]).stdout.trimEnd(),
+    suggested,
+    "examples/schema/README.md shows the current schema suggestions",
+  );
+  assert.doesNotMatch(broken, /localhost|verbose|maybe/);
+  const report = JSON.parse(envmng(["check", "broken", "--json"], 1).stdout);
+  assert.deepEqual(
+    report.reports[0].issues.map((issue) => `${issue.file}:${issue.code}:${issue.key}`),
+    [
+      ".envmng.broken:invalid_type:DATABASE_URL",
+      ".env.example:deprecated_key:DB_HOST",
+      ".envmng.broken:invalid_type:ENABLE_METRICS",
+      ".envmng.broken:invalid_type:LOG_LEVEL",
+      ".envmng.broken:invalid_type:PORT",
+      ".envmng.broken:required_empty:SESSION_SECRET",
+      "apps/api/.envmng.broken:invalid_type:API_BASE_URL",
+      "apps/api/.envmng.broken:invalid_type:LOG_FORMAT",
+    ],
+  );
+  assert.match(
+    executeCli(
+      root,
+      ["run", "broken", "--app", "apps/api", "--strict", "--yes", "--", process.execPath, "-e", ""],
+      1,
+    ).stderr,
+    /API_BASE_URL in apps\/api\/\.envmng\.broken is not a valid url/,
+  );
+
+  const before = readFileSync(join(root, "apps/api/.env"), "utf8");
+  envmng(["set", "broken", "--strict", "--yes"], 1);
+  assert.equal(readFileSync(join(root, "apps/api/.env"), "utf8"), before);
+  assert.match(envmng(["set", "broken"]).stderr, /SESSION_SECRET is required but empty/);
+});
+
+test("schema suggests decorators for the root and apps and writes them only on request", (t) => {
+  const example = fileURLToPath(new URL("../examples/schema/", import.meta.url));
+  const root = fixture(t);
+  cpSync(example, root, { recursive: true });
+  const strip = (file) => {
+    const plain = readFileSync(join(root, file), "utf8")
+      .split(/\r?\n/)
+      .filter((line) => !line.startsWith("# @") && line !== "# ---")
+      .join("\n");
+    writeFileSync(join(root, file), plain);
+    return plain;
+  };
+  const rootPlain = strip(".env.example");
+  const appPlain = strip("apps/api/.env.example");
+
+  const preview = run(root, "schema", "--json");
+  assert.doesNotMatch(preview, /example-password|example-session-secret|localhost|verbose|yaml/);
+  const report = JSON.parse(preview);
+  assert.deepEqual(report.profiles, ["broken", "local"]);
+  assert.equal(report.written, false);
+  assert.equal(readFileSync(join(root, ".env.example"), "utf8"), rootPlain);
+  assert.equal(readFileSync(join(root, "apps/api/.env.example"), "utf8"), appPlain);
+
+  const local = JSON.parse(run(root, "schema", "-p", "local", "--json")).files;
+  assert.deepEqual(local, [
+    {
+      file: ".env.example",
+      suggestions: [
+        { key: "DATABASE_URL", decorators: ["@required", "@sensitive", "@type=url"] },
+        { key: "PORT", decorators: ["@required", "@type=port"] },
+        { key: "LOG_LEVEL", decorators: ["@required"] },
+        { key: "SESSION_SECRET", decorators: ["@required", "@sensitive"] },
+        { key: "ENABLE_METRICS", decorators: ["@required", "@type=boolean"] },
+      ],
+    },
+    {
+      file: "apps/api/.env.example",
+      suggestions: [
+        { key: "API_BASE_URL", decorators: ["@required", "@type=url"] },
+        { key: "LOG_FORMAT", decorators: ["@required"] },
+      ],
+    },
+  ]);
+
+  assert.match(
+    run(root, "schema", "-p", "local", "--write"),
+    /7 keys, 13 decorators in 2 files added/,
+  );
+  assert.match(
+    readFileSync(join(root, ".env.example"), "utf8"),
+    /# Connection string for the main database\n# @required @sensitive @type=url\nDATABASE_URL=/,
+  );
+  assert.match(
+    readFileSync(join(root, "apps/api/.env.example"), "utf8"),
+    /# @required @type=url\nAPI_BASE_URL=http:\/\/localhost:\{\{PORT\}\}\/api/,
+  );
+  assert.match(run(root, "schema", "-p", "local"), /Nothing to suggest/);
+  run(root, "check", "local", "--strict");
+  executeCli(root, ["check", "broken"], 1);
+
+  executeCli(root, ["schema", "-p", "missing"], 1);
+  const before = readFileSync(join(root, ".env.example"), "utf8");
+  writeFileSync(join(root, "apps/api/.env.example"), "# @type=\nA=\n");
+  assert.match(
+    executeCli(root, ["schema", "--write"], 1).stderr,
+    /apps\/api\/\.env\.example: line 1, column 9: missing value for @type/,
+  );
+  assert.equal(readFileSync(join(root, ".env.example"), "utf8"), before);
+});
+
+test("add --schema declares a rule, checks the value first and never overwrites rules", (t) => {
+  const root = fixture(t);
+  const example = join(root, ".env.example");
+  const profile = join(root, ".envmng.local");
+  writeFileSync(example, "# Existing\n# @type=port\nPORT=\n");
+  writeFileSync(profile, "PORT=3000\n");
+
+  run(
+    root,
+    "add",
+    "local",
+    "--key",
+    "API_URL",
+    "--value",
+    "https://api.example.test",
+    "--schema",
+    "@required @type=url",
+  );
+  assert.equal(
+    readFileSync(example, "utf8"),
+    "# Existing\n# @type=port\nPORT=\n\n# @required @type=url\nAPI_URL=\n",
+  );
+  assert.match(readFileSync(profile, "utf8"), /^API_URL=https:\/\/api\.example\.test$/m);
+  run(root, "check", "local", "--strict", "--no-source");
+
+  const snapshot = () => [readFileSync(example, "utf8"), readFileSync(profile, "utf8")];
+  const before = snapshot();
+  const invalid = executeCli(
+    root,
+    ["add", "local", "--key", "TOKEN", "--value", "private-token", "--schema", "@type=url"],
+    1,
+  );
+  assert.match(invalid.stderr, /TOKEN in --value is not a valid url/);
+  assert.match(invalid.stderr, /No files changed/);
+  assert.doesNotMatch(invalid.stdout + invalid.stderr, /private-token/);
+  executeCli(root, ["add", "local", "--key", "TOKEN", "--value", "", "--schema", "@required"], 1);
+  assert.match(
+    executeCli(
+      root,
+      ["add", "local", "--key", "PORT", "--value", "4000", "--schema", "@type=number"],
+      1,
+    ).stderr,
+    /PORT already has a @type rule/,
+  );
+  executeCli(root, ["add", "local", "--key", "X", "--value", "1", "--schema", "required"], 1);
+  assert.deepEqual(snapshot(), before);
+
+  run(root, "add", "local", "--key", "PORT", "--value", "4000", "--schema", "@required");
+  assert.match(readFileSync(example, "utf8"), /# @type=port\n# @required\nPORT=/);
+  assert.equal(JSON.parse(run(root, "inspect", "PORT", "--json")).schema.required, true);
+
+  rmSync(example);
+  executeCli(root, ["add", "local", "--key", "Y", "--value", "1", "--schema", "@required"], 1);
+  assert.equal(existsSync(example), false);
+});
+
+test("check warns about unknown types and detached decorators but keeps the other rules", (t) => {
+  const root = fixture(t);
+  writeFileSync(
+    join(root, ".env.example"),
+    "# @type=prot\nPORT=\n# @required\n\nTOKEN=\n# @type=url\nURL=\n",
+  );
+  writeFileSync(join(root, ".envmng.local"), "PORT=3000\nTOKEN=\nURL=private-not-a-url\n");
+  const result = executeCli(root, ["check", "local", "--no-source", "--json"], 1);
+  assert.doesNotMatch(result.stdout, /private-not-a-url/);
+  assert.deepEqual(
+    JSON.parse(result.stdout).reports[0].issues.map((issue) => [
+      issue.severity,
+      issue.code,
+      issue.message,
+    ]),
+    [
+      [
+        "warning",
+        "invalid_schema",
+        ".env.example: line 3, column 1: decorators are not attached to a key; remove the blank line or divider below them; those decorators are skipped",
+      ],
+      [
+        "warning",
+        "invalid_schema",
+        ".env.example: unknown @type prot; did you mean port? (PORT); type check skipped",
+      ],
+      [
+        "error",
+        "invalid_type",
+        "URL in .envmng.local is not a valid url: must be an absolute URL with a scheme, such as https://",
+      ],
+    ],
+  );
+});
+
+test("the schema reference shows real inspect and check output", (t) => {
+  const reference = readFileSync(new URL("../docs/schema.md", import.meta.url), "utf8").replace(
+    /\r\n/g,
+    "\n",
+  );
+  const section = (heading) => {
+    const body = reference.split(`\n## ${heading}\n`)[1].split("\n## ")[0];
+    const block = (lang) => body.match(new RegExp("```" + lang + "\\n([\\s\\S]*?)```"))[1];
+    return { dotenv: block("dotenv"), text: block("text").trimEnd() };
+  };
+  const documentation = section("Documentation");
+  const deprecation = section("Deprecation");
+
+  const root = fixture(t);
+  writeFileSync(join(root, ".env.example"), documentation.dotenv + deprecation.dotenv);
+  writeFileSync(
+    join(root, ".envmng.local"),
+    "DATABASE_URL=postgres://synthetic@db.test/app\nDB_HOST=db.test\n",
+  );
+  mkdirSync(join(root, "apps/api"), { recursive: true });
+  writeFileSync(join(root, "apps/api/.env.example"), "DB_HOST=\n");
+  writeFileSync(join(root, "apps/api/.envmng.local"), "DB_HOST={{DB_HOST}}\n");
+  const envmng = (args) => {
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout;
+  };
+
+  assert.ok(
+    envmng(["inspect", "DATABASE_URL"]).startsWith(documentation.text + "\n"),
+    "docs/schema.md shows the current inspect output",
+  );
+  assert.equal(
+    envmng(["check", "local", "-v"]).trimEnd(),
+    deprecation.text,
+    "docs/schema.md shows the current deprecation warning",
+  );
+});
+
+test("schema text cannot send control sequences to the terminal", (t) => {
+  const root = fixture(t);
+  const esc = "\u001b";
+  writeFileSync(
+    join(root, ".env.example"),
+    [
+      `# Desc ${esc}]8;;https://evil.test${esc}\\link${esc}]8;;${esc}\\ ${esc}[2J`,
+      `# @type=enum(a${esc}[31m, b) @example="x${esc}[2J" @docs(https://example.test/${esc}[1m)`,
+      `# @deprecated="use ${esc}]52;c;Zm9v${esc}\\"`,
+      "KEY=",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(join(root, ".envmng.local"), "KEY=c\n");
+  mkdirSync(join(root, "apps/api"), { recursive: true });
+  writeFileSync(join(root, "apps/api/.env.example"), "KEY=\n");
+  writeFileSync(join(root, "apps/api/.envmng.local"), "KEY={{KEY}}\n");
+
+  const inspected = run(root, "inspect", "KEY");
+  assert.match(inspected, /Desc \\u001b\]8;;https:\/\/evil\.test/);
+  const checked = spawnSync(process.execPath, [cli, "check", "local", "-v"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 10_000,
+    env: { ...process.env, NO_COLOR: "1" },
+  });
+  assert.equal(checked.status, 1, checked.stdout + checked.stderr);
+  assert.match(checked.stdout, /must be one of a\\u001b\[31m, b/);
+  for (const output of [inspected, checked.stdout, checked.stderr])
+    // eslint-disable-next-line no-control-regex -- the test looks for control characters
+    assert.doesNotMatch(output, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
 });

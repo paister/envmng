@@ -1,8 +1,10 @@
 import { join } from "node:path";
 import { assertEnvKey, parseEnvFile } from "../core/parse.ts";
 import { collectPlaceholders } from "../core/render.ts";
+import { describeType, parseEnvSchema } from "../core/schema.ts";
 import { consumerRelPath } from "../../infrastructure/workspace/consumers.ts";
 import { isEmptyEnvValue } from "../check/analysis.ts";
+import { SUPPORTED_TYPES } from "../check/schema.ts";
 import { openWorkspace } from "../../infrastructure/workspace/snapshot.ts";
 import {
   collectUsedEnvKeys,
@@ -15,6 +17,9 @@ type Entry = { states: Map<string, "set" | "empty">; links: Link[] };
 /** Index central keys without retaining values or source text. */
 export const dependencyIndex = (root: string) => {
   const { profiles, apps, rootExampleText, snapshot } = openWorkspace(root);
+  const appSchemas = new Map(
+    apps.map(({ relPath, exampleText }) => [relPath, parseEnvSchema(exampleText)] as const),
+  );
   const consumers = apps.map((app) => app.relPath);
   const entries = new Map<string, Entry>();
   const entry = (key: string) => {
@@ -39,13 +44,14 @@ export const dependencyIndex = (root: string) => {
       }
     }
   }
-  return { profiles, consumers, entries };
+  return { profiles, consumers, entries, rootExampleText, appSchemas };
 };
 
 export const inspectKey = (root: string, key: string, includeTests = false) => {
   assertEnvKey(key);
-  const { profiles, entries } = dependencyIndex(root);
+  const { profiles, entries, rootExampleText, appSchemas } = dependencyIndex(root);
   const item = entries.get(key);
+  const spec = parseEnvSchema(rootExampleText).items.get(key);
   const links = item?.links ?? [];
   const apps = new Map<string, Set<string>>();
   for (const { consumer, localKey } of links) {
@@ -61,6 +67,22 @@ export const inspectKey = (root: string, key: string, includeTests = false) => {
       },
     });
   }
+  const appRules = [...apps].flatMap(([consumer, keys]) =>
+    [...keys].sort().flatMap((localKey) => {
+      const rule = appSchemas.get(consumer)?.items.get(localKey);
+      if (!rule?.decorators.length) return [];
+      return [
+        {
+          consumer,
+          localKey,
+          required: rule.required,
+          sensitive: rule.sensitive,
+          type: rule.type ? describeType(rule.type) : null,
+          deprecated: rule.deprecated,
+        },
+      ];
+    }),
+  );
   return {
     key,
     found: !!item,
@@ -68,7 +90,20 @@ export const inspectKey = (root: string, key: string, includeTests = false) => {
       profile,
       state: item?.states.get(profile) ?? "missing",
     })),
+    schema: spec
+      ? {
+          description: spec.description,
+          required: spec.required,
+          sensitive: spec.sensitive,
+          type: spec.type ? describeType(spec.type) : null,
+          typeChecked: !!spec.type && SUPPORTED_TYPES.includes(spec.type.name),
+          example: spec.example,
+          docs: spec.docs,
+          deprecated: spec.deprecated,
+        }
+      : null,
     links,
+    appRules,
     sources,
     impact: {
       consumers: apps.size,

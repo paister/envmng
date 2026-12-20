@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { parse } from "dotenv";
-import { listConsumerDirs } from "../../infrastructure/workspace/consumers.ts";
-import { loadProfile } from "./profile.ts";
+import { consumerRelPath, listConsumerDirs } from "../../infrastructure/workspace/consumers.ts";
+import { checkProfileSchema, loadProfile } from "./profile.ts";
 export type RunOptions = {
   root: string;
   name: string;
@@ -42,5 +42,10 @@ export const prepareRun = ({ root, name, app, override }: RunOptions) => {
     count: variables.length,
     missing: target.missing,
     empty: target.empty,
+    schema: checkProfileSchema(root, name).filter(({ file }) => {
+      // Root findings apply to every run; consumer findings only to the selected app.
+      if (!file?.includes("/")) return true;
+      return app !== undefined && file.startsWith(`${consumerRelPath(root, cwd)}/`);
+    }),
   };
 };

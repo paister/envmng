@@ -1,6 +1,6 @@
-import { parse } from "dotenv";
-import { parseEnvFile } from "../core/parse.ts";
+import { decodeEnvValue, parseEnvFile } from "../core/parse.ts";
 import { collectPlaceholders } from "../core/render.ts";
+import { analyzeProfileSchema } from "./schema.ts";
 
 export type CheckSeverity = "error" | "warning";
 
@@ -15,7 +15,15 @@ export type CheckIssueCode =
   /** `process.env.KEY` in app source, absent from that app's `.env.example`. */
   | "used_missing"
   /** Key in app `.env.example` with no static source reference. */
-  | "declared_unused";
+  | "declared_unused"
+  /** `@required` central key that is missing or empty. */
+  | "required_empty"
+  /** Central value that fails its `@type` rule. */
+  | "invalid_type"
+  /** `@deprecated` central key still referenced by a template. */
+  | "deprecated_key"
+  /** Root `.env.example` decorators that cannot be read or applied. */
+  | "invalid_schema";
 
 export type CheckIssue = {
   severity: CheckSeverity;
@@ -53,7 +61,7 @@ export type CheckReport = {
 };
 
 /** True when a raw value loads as an empty string under dotenv semantics. */
-export const isEmptyEnvValue = (raw: string): boolean => parse(`VALUE=${raw}`).VALUE === "";
+export const isEmptyEnvValue = (raw: string): boolean => decodeEnvValue(raw) === "";
 
 const sortedKeys = (text: string): string[] => [...parseEnvFile(text).keys()].sort();
 
@@ -164,7 +172,20 @@ export const analyzeProfile = (snap: ProfileSnapshot): CheckReport => {
     });
   }
 
+  const schema = analyzeProfileSchema(snap);
+  const requiredEmpty = new Set(
+    schema.issues
+      .filter((i) => i.code === "required_empty" && i.file === profileFile)
+      .map((i) => i.key),
+  );
+  for (const [key, refs] of emptyRefs) {
+    const open = refs.filter((ref) => !schema.coveredEmpty.has(`${ref}\n${key}`));
+    if (open.length) emptyRefs.set(key, open);
+    else emptyRefs.delete(key);
+  }
+
   for (const key of [...emptyRefs.keys()].sort()) {
+    if (requiredEmpty.has(key)) continue;
     const refs = emptyRefs.get(key)!;
     const shown = refs.slice(0, 3).join(", ");
     const more = refs.length > 3 ? ` (+${refs.length - 3} more)` : "";
@@ -177,6 +198,7 @@ export const analyzeProfile = (snap: ProfileSnapshot): CheckReport => {
       refs,
     });
   }
+  issues.push(...schema.issues);
   const errorCount = issues.filter((i) => i.severity === "error").length;
   const warningCount = issues.filter((i) => i.severity === "warning").length;
   return { name, issues, errorCount, warningCount };

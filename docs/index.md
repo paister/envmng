@@ -9,6 +9,7 @@
 | [Everyday workflows](./workflows.md)           | Change values, add apps or variables, switch profiles, and use CI |
 | [CLI reference](./cli.md)                      | Commands, flags, and file changes                                 |
 | [Validation and troubleshooting](./check.md)   | Findings, automatic repairs, and scan limits                      |
+| [Schema reference](./schema.md)                | Every schema decorator, type and option with examples             |
 | [Library API](./library.md)                    | Load generated files and use the public helpers                   |
 | [Development](./development.md)                | Build, test, and package envmng                                   |
 | [Publishing](./publishing.md)                  | Release checklist and npm publication                             |

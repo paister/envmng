@@ -18,6 +18,7 @@ test("watch groups warnings and unchanged apps, with details on request", () => 
     name: "local",
     current: "local",
     blocked: false,
+    schema: [],
     variables: 92,
     files: Array.from({ length: 9 }, (_, i) => ({
       path: i ? "apps/" + i + "/.env" : ".env",
