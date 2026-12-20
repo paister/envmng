@@ -25,7 +25,7 @@ export type AddOptions = {
   value: string;
   /** Also upsert the key into other root `.envmng.{name}` profiles that lack it. */
   syncProfiles: boolean;
-  /** `@env-spec` decorators for the key, such as `@required @type=url`. */
+  /** schema decorators for the key, such as `@required @type=url`. */
   schema?: string;
 };
 

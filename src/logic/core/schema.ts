@@ -1,9 +1,9 @@
 import {
   parseDecoratorLine,
-  parseEnvSpecFile,
-  type EnvSpecDecorator,
-  type EnvSpecValue,
-} from "../../lib/env-spec/index.ts";
+  parseDecoratorFile,
+  type Decorator,
+  type DecoratorValue,
+} from "../../lib/env-schema/index.ts";
 
 /** A `@type` decorator: a data type name plus its options, as written in the schema. */
 export type SchemaType = {
@@ -50,19 +50,19 @@ export const describeType = ({ name, options, args }: SchemaType): string => {
 
 const NO_DEFAULTS = { required: false, sensitive: false };
 
-const isCall = (value: EnvSpecValue) =>
+const isCall = (value: DecoratorValue) =>
   typeof value === "object" && !Array.isArray(value) ? value : null;
 
 /** Literal flag value; anything else (such as `forEnv(prod)`) keeps the fallback. */
-const flag = (decorator: EnvSpecDecorator | undefined, fallback: boolean): boolean =>
+const flag = (decorator: Decorator | undefined, fallback: boolean): boolean =>
   typeof decorator?.value === "boolean" ? decorator.value : fallback;
 
-const text = (decorator: EnvSpecDecorator | undefined): string | null => {
+const text = (decorator: Decorator | undefined): string | null => {
   const value = decorator?.value;
   return typeof value === "string" || typeof value === "number" ? String(value) : null;
 };
 
-const typeOf = (decorator: EnvSpecDecorator | undefined): SchemaType | null => {
+const typeOf = (decorator: Decorator | undefined): SchemaType | null => {
   if (!decorator) return null;
   const call = isCall(decorator.value);
   if (call) return { name: call.name, options: call.options, args: call.args };
@@ -70,7 +70,7 @@ const typeOf = (decorator: EnvSpecDecorator | undefined): SchemaType | null => {
   return name ? { name, options: {}, args: [] } : null;
 };
 
-const docsOf = (decorators: EnvSpecDecorator[]): string[] =>
+const docsOf = (decorators: Decorator[]): string[] =>
   decorators
     .filter((decorator) => decorator.name === "docs" || decorator.name === "docsUrl")
     .flatMap((decorator) => {
@@ -83,7 +83,7 @@ const docsOf = (decorators: EnvSpecDecorator[]): string[] =>
 const toItem = (
   key: string,
   description: string,
-  decorators: EnvSpecDecorator[],
+  decorators: Decorator[],
   defaults: EnvSchema["defaults"],
 ): SchemaItem => {
   const find = (name: string) => decorators.find((decorator) => decorator.name === name);
@@ -104,13 +104,13 @@ const toItem = (
 };
 
 /**
- * Read `@env-spec` decorators from a schema file (a root or consumer `.env.example`).
+ * Read schema decorators from a schema file (a root or consumer `.env.example`).
  * Only decorator comments are interpreted; assignment values are left to `parseEnvFile`.
  * Unknown decorators are kept by name so varlock schemas still load.
  */
 export const parseEnvSchema = (source: string | null): EnvSchema => {
   if (source === null) return { items: new Map(), defaults: NO_DEFAULTS, errors: [] };
-  const file = parseEnvSpecFile(source);
+  const file = parseDecoratorFile(source);
   const header = (name: string) => file.header.find((decorator) => decorator.name === name);
   const defaults = {
     required: flag(header("defaultRequired"), false),

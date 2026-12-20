@@ -66,7 +66,7 @@ export const planEnvironment = (root: string, name: string) => {
   });
 };
 
-/** `@env-spec` findings for one profile, root and consumers, without values. */
+/** Schema findings for one profile, root and consumers, without values. */
 export const checkProfileSchema = (root: string, name: string) =>
   analyzeProfileSchema(openWorkspace(root, name).snapshot(name)).issues.map(
     ({ severity, code, key, file, message }) => ({ severity, code, key, file, message }),

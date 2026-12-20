@@ -39,9 +39,9 @@ Errors always fail; warnings fail only in strict mode.
 
 Drift compares key presence, not values, and ignores extra profile keys. Empty-value warnings cover referenced central keys only—not every central value or literal consumer assignment. See the [CLI reference](./cli.md#check) for expanded diagnostic output and source-only exclusions.
 
-## Describe keys with `@env-spec` decorators
+## Describe keys with schema decorators
 
-The root `.env.example` can carry a schema in [`@env-spec`](https://varlock.dev/env-spec/overview/) comments, the format used by varlock. Comments directly above a key describe it; decorators start with `@`. A header block, separated by `# ---` or a blank line, sets defaults for the whole file.
+The root `.env.example` can carry a schema in decorator comments. The syntax is compatible with [`@env-spec`](https://varlock.dev/env-spec/overview/), so schemas written for varlock work too. Comments directly above a key describe it; decorators start with `@`. A header block, separated by `# ---` or a blank line, sets defaults for the whole file.
 
 The [schema example](https://github.com/paister/envmng/tree/main/examples/schema) contains this root `.env.example`, a valid and a broken profile, and the expected `check` output:
 
@@ -119,7 +119,7 @@ Supported types and options:
 
 Values are decoded the way dotenv loads them, so quotes and inline comments are removed before validation. Other decorators from varlock, such as `@import`, and function values like `varlock(…)` are accepted without effect, so an existing varlock schema still loads. The varlock types `domain`, `ip`, `semver`, `isoDate`, `timeZone`, `uuid`, `md5`, `simpleObject`, `duration`, `array` and `record` are accepted but not checked; `inspect` marks them as not checked. Any other type name is probably a typo and produces an `invalid_schema` warning.
 
-envmng reads decorators with its own [reader](https://github.com/paister/envmng/tree/main/src/lib/env-spec), which follows the `@env-spec` syntax and is tested against the reference parser. It only reads comments, so an unusual value elsewhere in the file does not switch off the schema, and a broken decorator comment only skips its own rules. Keep decorators directly above their key: a blank line or divider in between detaches them and produces a warning.
+envmng reads decorators with its own reader, [env-schema](https://github.com/paister/envmng/tree/main/src/lib/env-schema), which is tested for compatibility with the `@env-spec` reference parser. It only reads comments, so an unusual value elsewhere in the file does not switch off the schema, and a broken decorator comment only skips its own rules. Keep decorators directly above their key: a blank line or divider in between detaches them and produces a warning.
 
 An empty required value is reported once. A required central key that is empty yields `required_empty` at the root, not again for app keys built from it, and replaces the `empty_value` warning. When only an app rule requires a value, the app's `required_empty` replaces `empty_value` for that template.
 

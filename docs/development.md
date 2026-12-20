@@ -38,8 +38,8 @@ See [Publishing](./publishing.md) for release metadata, verification, and npm pu
 | --- | --- |
 | `src/envmng.ts` | CLI entry point |
 | `src/presentation/` | Parse arguments, prompt users, render command results and JSON |
-| `src/lib/env-spec/` | Self-contained reader for `@env-spec` decorator comments. It imports nothing from envmng and has its own [README](https://github.com/paister/envmng/tree/main/src/lib/env-spec#readme) and tests, including parity tests against `@env-spec/parser`, a devDependency used only there. |
-| `src/logic/core/`, `src/logic/check/` | Parse, render and validate environment data without I/O. `core/schema.ts` turns decorators from `src/lib/env-spec/` into schema rules; `check/schema.ts` applies them. |
+| `src/lib/env-schema/` | env-schema: self-contained reader for schema decorator comments, compatible with the `@env-spec` syntax. It imports nothing from envmng and has its own [README](https://github.com/paister/envmng/tree/main/src/lib/env-schema#readme) and tests, including parity tests against `@env-spec/parser`, a devDependency used only there. |
+| `src/logic/core/`, `src/logic/check/` | Parse, render and validate environment data without I/O. `core/schema.ts` turns decorators from `src/lib/env-schema/` into schema rules; `check/schema.ts` applies them. |
 | `src/logic/use-cases/` | Coordinate workspace operations and return results to commands |
 | `src/infrastructure/` | Read files, discover consumers, maintain catalogues, watch directories and run subprocesses |
 | `src/index.ts` | Public library API |

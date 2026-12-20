@@ -6,19 +6,19 @@
 import { readFileSync } from "node:fs";
 import { parseEnvSpecDotEnvFile } from "@env-spec/parser";
 import { describe, expect, it } from "vite-plus/test";
-import type { EnvSpecDecorator, EnvSpecValue } from "./decorators.ts";
-import { parseEnvSpecFile } from "./file.ts";
+import type { Decorator, DecoratorValue } from "./decorators.ts";
+import { parseDecoratorFile } from "./file.ts";
 
 type Plain = unknown;
 
-const ours = (value: EnvSpecValue): Plain => {
+const ours = (value: DecoratorValue): Plain => {
   if (Array.isArray(value)) return value.map(ours);
   if (typeof value !== "object") return value;
   const args = value.args.map(ours);
   const options = Object.fromEntries(Object.entries(value.options).map(([k, v]) => [k, ours(v)]));
   return { call: value.name, args: args.length ? args : options };
 };
-const oursDecorator = ({ name, value, bare }: EnvSpecDecorator) =>
+const oursDecorator = ({ name, value, bare }: Decorator) =>
   bare && typeof value === "object" && !Array.isArray(value)
     ? { name, value: (ours(value) as { args: Plain }).args }
     : { name, value: ours(value) };
@@ -73,7 +73,7 @@ const fixtures: Record<string, string> = {
 describe("parity with @env-spec/parser", () => {
   it.each(Object.entries(fixtures))("%s", (_name, source) => {
     const reference = parseEnvSpecDotEnvFile(source);
-    const own = parseEnvSpecFile(source);
+    const own = parseDecoratorFile(source);
     expect(own.errors).toEqual([]);
     expect(own.items.length).toBeGreaterThan(1);
     expect(own.header.map(oursDecorator)).toEqual(

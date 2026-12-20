@@ -564,7 +564,7 @@ test("watch --strict rejects empty values and default watch still requires compl
     assert.equal(existsSync(join(root, path)), false);
 });
 
-test("@env-spec decorators validate values in check, set, watch and run without exposing them", (t) => {
+test("schema decorators validate values in check, set, watch and run without exposing them", (t) => {
   const { root, app } = workspace(t);
   writeFileSync(
     join(root, ".env.example"),

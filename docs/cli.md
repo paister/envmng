@@ -87,7 +87,7 @@ pnpm exec envmng watch
 
 Starts by activating the selected profile, which can overwrite generated files. Empty referenced values such as `PORT=` warn and render as empty by default. Use `--strict` to reject them, or `--verbose` (`-v`) to see affected keys instead of counts. Initial validation failures exit before watching. For `prod`, confirm once at startup or pass `--yes` (`-y`). Subsequent valid saves update files automatically without further confirmation.
 
-The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates, unresolved placeholders and [schema](./check.md#describe-keys-with-env-spec-decorators) errors always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
+The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates, unresolved placeholders and [schema](./check.md#describe-keys-with-schema-decorators) errors always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
 
 At startup, the summary counts consumer applications and distinct central variables. The warning counts applications with at least one empty reference. For example, saving a template produces the following output.
 
@@ -120,7 +120,7 @@ pnpm exec envmng set staging --strict
 
 Prepares the root and all discovered consumer outputs before writing. Changed files are replaced, unchanged files retain their timestamps, and root `.envmng` records the active profile after successful writes. A missing template leaves the existing output in place, potentially from another profile.
 
-By default missing templates, unresolved placeholders, empty referenced central values and [schema findings](./check.md#describe-keys-with-env-spec-decorators) produce warnings. Unresolved placeholders render as empty strings. Use `check` for example drift and source analysis. A filesystem error during writing can leave some files updated.
+By default missing templates, unresolved placeholders, empty referenced central values and [schema findings](./check.md#describe-keys-with-schema-decorators) produce warnings. Unresolved placeholders render as empty strings. Use `check` for example drift and source analysis. A filesystem error during writing can leave some files updated.
 
 | Flag | Effect |
 | --- | --- |
@@ -170,7 +170,7 @@ Static references
 Impact: 1 app, 1 template, 1 source reference
 ```
 
-When the root `.env.example` describes the key with [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators), a `Schema` block lists its description, type, required and sensitive flags, example, documentation links and deprecation. An `App rules` block lists [app rules](./check.md#rules-for-app-values) for consumer keys built from this key, such as `API_BASE_URL=http://localhost:{{PORT}}/api`.
+When the root `.env.example` describes the key with [schema decorators](./check.md#describe-keys-with-schema-decorators), a `Schema` block lists its description, type, required and sensitive flags, example, documentation links and deprecation. An `App rules` block lists [app rules](./check.md#rules-for-app-values) for consumer keys built from this key, such as `API_BASE_URL=http://localhost:{{PORT}}/api`.
 
 Use the central name as the argument. Each link identifies the profile, consumer and local assignment. Multiple placeholders in a value can link the same assignment to different central keys. Repeated references to one key in that assignment count once. Counts cover distinct consumers, template files and static accesses. A source location shared by several profiles counts once. Paths start at the workspace root. Line and column numbers start at one and point to the beginning of the access.
 
@@ -195,7 +195,7 @@ pnpm exec envmng schema
 pnpm exec envmng schema -p local -p staging --write
 ```
 
-Suggests [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators) for the root `.env.example`, learned from central profile values, and for each consumer `.env.example`, learned from its [rendered values](./check.md#rules-for-app-values). By default it reads every root `.envmng.<name>`; `--profile` (`-p`, repeatable) selects profiles. Consumer keys that only pass a central value through, such as `PORT={{PORT}}`, get no suggestions because the root rule covers them.
+Suggests [schema decorators](./check.md#describe-keys-with-schema-decorators) for the root `.env.example`, learned from central profile values, and for each consumer `.env.example`, learned from its [rendered values](./check.md#rules-for-app-values). By default it reads every root `.envmng.<name>`; `--profile` (`-p`, repeatable) selects profiles. Consumer keys that only pass a central value through, such as `PORT={{PORT}}`, get no suggestions because the root rule covers them.
 
 | Rule | Suggested when |
 | --- | --- |
@@ -269,7 +269,7 @@ Prefer editing private profiles for secrets. Command-line values may appear in s
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--key KEY`       | Assignment key.                                                                                                                                                                |
 | `--value VALUE`   | Assignment value; `--value ''` sets an empty value.                                                                                                                            |
-| `--schema TEXT`   | [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators) for the key, such as `"@required @type=url"`. Added as one comment line above the key in root `.env.example`. |
+| `--schema TEXT`   | [schema decorators](./check.md#describe-keys-with-schema-decorators) for the key, such as `"@required @type=url"`. Added as one comment line above the key in root `.env.example`. |
 | `--sync-profiles` | Opt in to copying the same value into other existing root profiles missing the key, potentially including production. Existing values stay unchanged; no profile is activated. |
 
 With `--schema`, `add` checks everything before changing a file: the text must be a list of decorators, root `.env.example` must exist and parse, the key must not already have a rule of the same kind (`@required`/`@optional`, `@sensitive`/`@public`, `@type`, …), and the value must satisfy the new rules. Otherwise it exits with code 1, names the rule without the value, and writes nothing. Existing rules are never overwritten; edit them in the file. To add root rules for many keys at once, use [`schema`](#schema).

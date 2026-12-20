@@ -1,28 +1,28 @@
-import { isDecoratorComment, parseDecoratorLine, type EnvSpecDecorator } from "./decorators.ts";
+import { isDecoratorComment, parseDecoratorLine, type Decorator } from "./decorators.ts";
 
-export type EnvSpecItem = {
+export type DecoratedItem = {
   key: string;
   /** 1-based line of the assignment. */
   line: number;
   /** Plain comment lines directly above the item, joined with newlines. */
   description: string;
-  decorators: EnvSpecDecorator[];
+  decorators: Decorator[];
 };
 
-export type EnvSpecError = {
+export type DecoratorError = {
   /** 1-based line and column in the file. */
   line: number;
   column: number;
   message: string;
 };
 
-export type EnvSpecFile = {
+export type DecoratorFile = {
   /** Decorators from comment blocks before the first item that are not attached to an item. */
-  header: EnvSpecDecorator[];
+  header: Decorator[];
   /** Every assignment in file order, duplicates included. */
-  items: EnvSpecItem[];
+  items: DecoratedItem[];
   /** Decorator comments that could not be parsed or attached; their decorators are left out. */
-  errors: EnvSpecError[];
+  errors: DecoratorError[];
 };
 
 const ASSIGNMENT = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(.*)$/;
@@ -56,21 +56,21 @@ const openValue = (value: string): ((line: string) => boolean) | null => {
 };
 
 /**
- * Read the `@env-spec` structure of a dotenv file: header decorators, and for each
+ * Read the schema decorator structure of a dotenv file: header decorators, and for each
  * assignment its description and decorators. Values are not interpreted.
  *
  * A comment block attaches to the assignment directly below it. A blank line or a divider
  * (`# ---`, `# ===`) detaches it. Detached blocks before the first assignment form the header.
  */
-export const parseEnvSpecFile = (source: string): EnvSpecFile => {
-  const header: EnvSpecDecorator[] = [];
-  const items: EnvSpecItem[] = [];
-  const errors: EnvSpecError[] = [];
+export const parseDecoratorFile = (source: string): DecoratorFile => {
+  const header: Decorator[] = [];
+  const items: DecoratedItem[] = [];
+  const errors: DecoratorError[] = [];
   let block: Comment[] = [];
   let inValue: ((line: string) => boolean) | null = null;
 
   const decoratorsOf = (comments: Comment[]) => {
-    const decorators: EnvSpecDecorator[] = [];
+    const decorators: Decorator[] = [];
     for (const { line, text } of comments) {
       if (!isDecoratorComment(text)) continue;
       const parsed = parseDecoratorLine(text);

@@ -1,34 +1,34 @@
 /** A decorator value: a literal, a function call such as `string(minLength=5)`, or an array. */
-export type EnvSpecValue = string | number | boolean | EnvSpecCall | EnvSpecValue[];
+export type DecoratorValue = string | number | boolean | DecoratorCall | DecoratorValue[];
 
 /** A function call. Positional arguments go to `args`, `key=value` arguments to `options`. */
-export type EnvSpecCall = {
+export type DecoratorCall = {
   type: "call";
   name: string;
-  args: EnvSpecValue[];
-  options: Record<string, EnvSpecValue>;
+  args: DecoratorValue[];
+  options: Record<string, DecoratorValue>;
 };
 
-export type EnvSpecDecorator = {
+export type Decorator = {
   name: string;
   /**
    * `true` for `@name`, the parsed value for `@name=value`, and a call named after the
    * decorator for the bare form `@name(args)`.
    */
-  value: EnvSpecValue;
+  value: DecoratorValue;
   /** True for the bare call form `@name(args)`. */
   bare: boolean;
 };
 
-export type EnvSpecLineError = {
+export type DecoratorLineError = {
   /** 1-based column in the text passed to the parser. */
   column: number;
   message: string;
 };
 
 export type DecoratorLine =
-  | { decorators: EnvSpecDecorator[]; error: null }
-  | { decorators: []; error: EnvSpecLineError };
+  | { decorators: Decorator[]; error: null }
+  | { decorators: []; error: DecoratorLineError };
 
 const NAME_START = /[A-Za-z]/;
 const NAME_CHAR = /[A-Za-z0-9_]/;
@@ -45,7 +45,7 @@ class LineError extends Error {
 }
 
 /** Unquoted text: `true`/`false` become booleans, decimal numbers become numbers. */
-const coerce = (text: string): EnvSpecValue => {
+const coerce = (text: string): DecoratorValue => {
   if (text === "true") return true;
   if (text === "false") return false;
   if (NUMBER.test(text)) return Number(text);
@@ -112,7 +112,7 @@ class Reader {
   }
 
   /** A value. `context` decides where unquoted text ends. */
-  value(context: "top" | "args" | "array"): EnvSpecValue {
+  value(context: "top" | "args" | "array"): DecoratorValue {
     const char = this.peek();
     if (char === '"' || char === "'" || char === "`") return this.quoted();
     if (char === "[") return this.array();
@@ -129,9 +129,9 @@ class Reader {
     return coerce(this.bare(stops));
   }
 
-  array(): EnvSpecValue[] {
+  array(): DecoratorValue[] {
     this.expect("[");
-    const items: EnvSpecValue[] = [];
+    const items: DecoratorValue[] = [];
     this.skipSpace();
     if (this.peek() === "]") {
       this.index++;
@@ -151,9 +151,9 @@ class Reader {
   }
 
   /** Arguments in parentheses: positional values and `key=value` options, comma separated. */
-  call(name: string): EnvSpecCall {
+  call(name: string): DecoratorCall {
     this.expect("(");
-    const call: EnvSpecCall = { type: "call", name, args: [], options: {} };
+    const call: DecoratorCall = { type: "call", name, args: [], options: {} };
     this.skipSpace();
     if (this.peek() === ")") {
       this.index++;
@@ -182,7 +182,7 @@ class Reader {
     }
   }
 
-  decorator(): EnvSpecDecorator {
+  decorator(): Decorator {
     this.expect("@");
     const nameStart = this.index;
     const name = this.name();
@@ -205,7 +205,7 @@ class Reader {
  */
 export const parseDecoratorLine = (text: string): DecoratorLine => {
   const reader = new Reader(text);
-  const decorators: EnvSpecDecorator[] = [];
+  const decorators: Decorator[] = [];
   try {
     reader.skipSpace();
     if (reader.peek() !== "@") reader.fail('decorator comments start with "@"');

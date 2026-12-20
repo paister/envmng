@@ -148,7 +148,7 @@ export type SchemaTarget = {
 };
 
 /**
- * Validate values against `@env-spec` decorators.
+ * Validate values against schema decorators.
  * Messages name keys and rules only, never values.
  */
 export const analyzeSchema = ({

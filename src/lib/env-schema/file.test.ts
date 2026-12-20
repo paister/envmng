@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
-import { parseEnvSpecFile } from "./file.ts";
+import { parseDecoratorFile } from "./file.ts";
 
 const names = (decorators: { name: string }[]) => decorators.map((d) => d.name);
 const summary = (source: string) =>
-  parseEnvSpecFile(source).items.map(
+  parseDecoratorFile(source).items.map(
     ({ key, line, description, decorators }) =>
       `${line}:${key}[${names(decorators).join(",")}]${description ? ` ${JSON.stringify(description)}` : ""}`,
   );
 
-describe("parseEnvSpecFile", () => {
+describe("parseDecoratorFile", () => {
   it("attaches comment blocks to the assignment below and keeps descriptions", () => {
     const source = [
       "# Database connection",
@@ -24,24 +24,24 @@ describe("parseEnvSpecFile", () => {
       "5:PLAIN[]",
       "7:PORT[type]",
     ]);
-    expect(parseEnvSpecFile(source).errors).toEqual([]);
+    expect(parseDecoratorFile(source).errors).toEqual([]);
   });
 
   it("reads header decorators from detached blocks before the first item", () => {
-    const file = parseEnvSpecFile(
+    const file = parseDecoratorFile(
       "# Project settings\n# @defaultRequired @defaultSensitive=false\n# ---\n\n# @type=url\nA=\n",
     );
     expect(names(file.header)).toEqual(["defaultRequired", "defaultSensitive"]);
     expect(file.header[1]!.value).toBe(false);
     expect(summary("# @defaultRequired\n\nA=\n")).toEqual(["3:A[]"]);
-    expect(names(parseEnvSpecFile("# @defaultRequired\n#===\n# @optional\nA=\n").header)).toEqual([
-      "defaultRequired",
-    ]);
+    expect(names(parseDecoratorFile("# @defaultRequired\n#===\n# @optional\nA=\n").header)).toEqual(
+      ["defaultRequired"],
+    );
     expect(summary("# @required\nA=\n")).toEqual(["2:A[required]"]);
   });
 
   it("reports decorators that a blank line or divider separates from their key", () => {
-    const file = parseEnvSpecFile("A=1\n# @required\n\nB=\n# @type=url\n# ---\nC=\n# @x\n");
+    const file = parseDecoratorFile("A=1\n# @required\n\nB=\n# @type=url\n# ---\nC=\n# @x\n");
     expect(summary("A=1\n# @required\n\nB=\n")).toEqual(["1:A[]", "4:B[]"]);
     expect(file.errors.map(({ line, column }) => `${line}:${column}`)).toEqual([
       "2:1",
@@ -52,7 +52,7 @@ describe("parseEnvSpecFile", () => {
   });
 
   it("reports a broken decorator line with its position and keeps the rest", () => {
-    const file = parseEnvSpecFile(
+    const file = parseDecoratorFile(
       "# Key\n# @required\n#   @type=string(minLength=5\nA=\n# @type=url\nB=\n",
     );
     expect(file.errors).toEqual([{ line: 3, column: 29, message: "unterminated call to string" }]);
@@ -112,7 +112,7 @@ describe("parseEnvSpecFile", () => {
   });
 
   it("handles empty input and comment-only files", () => {
-    expect(parseEnvSpecFile("")).toEqual({ header: [], items: [], errors: [] });
-    expect(parseEnvSpecFile("# @defaultRequired\n")).toMatchObject({ items: [], errors: [] });
+    expect(parseDecoratorFile("")).toEqual({ header: [], items: [], errors: [] });
+    expect(parseDecoratorFile("# @defaultRequired\n")).toMatchObject({ items: [], errors: [] });
   });
 });

@@ -41,7 +41,7 @@ export const inferType = (key: string, values: readonly string[]): string | null
 };
 
 /**
- * Suggest `@env-spec` decorators from existing profile values.
+ * Suggest schema decorators from existing profile values.
  * Never overrides a decorator kind the key already has, and returns rules only, never values.
  */
 export const inferSchema = ({

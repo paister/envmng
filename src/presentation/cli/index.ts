@@ -130,7 +130,7 @@ export const runCli = async (
       )
       .command(
         "schema",
-        "Suggest @env-spec decorators for the root .env.example from profile values",
+        "Suggest schema decorators for the root .env.example from profile values",
         (y) =>
           y
             .option("profile", {
@@ -333,7 +333,7 @@ export const runCli = async (
             })
             .option("schema", {
               type: "string",
-              describe: "@env-spec decorators for the key in root .env.example",
+              describe: "schema decorators for the key in root .env.example",
             })
             .example("$0 add local --key NODE_ENV --value development", "Root catalogue + profile")
             .example(

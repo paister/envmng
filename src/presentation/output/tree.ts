@@ -18,7 +18,7 @@ const CODE_LABEL: Record<CheckIssueCode, string> = {
   required_empty: "required value missing or empty",
   invalid_type: "value does not match @type",
   deprecated_key: "deprecated, still referenced",
-  invalid_schema: "invalid @env-spec schema",
+  invalid_schema: "invalid schema",
 };
 
 const COLLAPSE_AFTER = 8;

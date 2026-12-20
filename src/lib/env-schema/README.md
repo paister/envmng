@@ -1,23 +1,23 @@
-# env-spec reader
+# env-schema
 
-A small, self-contained reader for [`@env-spec`](https://varlock.dev/env-spec/overview/) decorator comments in dotenv files. envmng uses it to read schema rules from `.env.example` files. It has no dependencies and imports nothing from envmng; `src/architecture.test.ts` enforces this.
+A small, self-contained reader for schema decorator comments in dotenv files, such as `# @required @type=url` above a key. envmng uses it to read schema rules from `.env.example` files. The syntax is compatible with [`@env-spec`](https://varlock.dev/env-spec/overview/), the format used by varlock. It has no dependencies and imports nothing from envmng; `src/architecture.test.ts` enforces this.
 
 It reads **only the comment structure**: which decorators belong to which key, the header and descriptions. Assignment values are not interpreted. envmng reads values with its own parser.
 
 ## API
 
 ```ts
-import { parseEnvSpecFile, parseDecoratorLine } from "./index.ts";
+import { parseDecoratorFile, parseDecoratorLine } from "./index.ts";
 
-const file = parseEnvSpecFile(source);
-file.header; // EnvSpecDecorator[] from the header block
+const file = parseDecoratorFile(source);
+file.header; // Decorator[] from the header block
 file.items; // { key, line, description, decorators }[] in file order, duplicates included
 file.errors; // { line, column, message }[] for decorator comments that could not be used
 
 parseDecoratorLine(" @required @type=url"); // one comment without its "#"
 ```
 
-`parseEnvSpecFile` never throws. A broken decorator comment is reported in `errors` and only its own decorators are left out. The rest of the file still applies.
+`parseDecoratorFile` never throws. A broken decorator comment is reported in `errors` and only its own decorators are left out. The rest of the file still applies.
 
 A decorator is `{ name, value, bare }`:
 

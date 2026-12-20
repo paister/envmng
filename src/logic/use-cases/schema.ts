@@ -29,7 +29,7 @@ type Target = {
 };
 
 /**
- * Suggest `@env-spec` decorators for the root example from central values, and for each
+ * Suggest schema decorators for the root example from central values, and for each
  * consumer example from its rendered template values.
  */
 export const suggestSchema = ({ root, profiles: selected, write }: SchemaOptions) => {
