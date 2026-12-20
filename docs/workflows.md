@@ -66,7 +66,7 @@ pnpm exec envmng check staging && pnpm exec envmng set staging
 
 `set prod` asks for confirmation; `--yes` bypasses it. Other names, including `production`, do not trigger that protection. Switching writes local files—it does not deploy or restart anything.
 
-## Remove a variable or profile
+## Remove a variable
 
 To retire a variable, remove its code usage, consumer declarations, and consumer profile assignments. Remove the root example entry only when no consumer needs it. Remove its value from each relevant root profile:
 
@@ -75,6 +75,22 @@ pnpm exec envmng remove local --key OLD_KEY
 ```
 
 Then check and regenerate. Removing a stored credential does not revoke it at the provider.
+
+Once the example entries are gone, [`prune`](#bring-a-profile-back-in-sync-with-the-examples) removes the leftover values from every profile and template at once.
+
+## Bring a profile back in sync with the examples
+
+When keys were removed from the examples, existing profiles still contain them. `check` warns about each one as `unused_in_profile`. Preview and remove them:
+
+```bash
+pnpm exec envmng prune local --dry-run
+pnpm exec envmng prune local
+pnpm exec envmng set local
+```
+
+`prune` keeps keys that `.envmngignore` lists or that the code still reads, writes a `.bak` copy of every file it changes and always asks before changing `prod`. Leave out the name to prune all profiles. Keys that the examples declare but the profile lacks are the opposite case: `check --fix` adds them. See [prune](./cli.md#prune) for the rules.
+
+## Delete a profile
 
 To delete an entire profile:
 

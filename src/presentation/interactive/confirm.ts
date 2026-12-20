@@ -36,10 +36,14 @@ export const confirmYes = async (prompt: string): Promise<boolean> => {
  * Require the user to type `expected` exactly (case-sensitive).
  * Returns false on non-TTY or mismatch.
  */
-export const confirmByTyping = async (expected: string, prompt: string): Promise<boolean> => {
+export const confirmByTyping = async (
+  expected: string,
+  prompt: string,
+  noTty = "Confirmation requires an interactive TTY or --yes",
+): Promise<boolean> => {
   const answer = await ask(prompt);
   if (answer === null) {
-    console.error("Confirmation requires an interactive TTY or --yes");
+    console.error(noTty);
     return false;
   }
   return answer === expected;

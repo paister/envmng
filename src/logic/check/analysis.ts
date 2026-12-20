@@ -23,7 +23,9 @@ export type CheckIssueCode =
   /** `@deprecated` central key still referenced by a template. */
   | "deprecated_key"
   /** Root `.env.example` decorators that cannot be read or applied. */
-  | "invalid_schema";
+  | "invalid_schema"
+  /** Profile key that no `.env.example` declares and nothing references; `prune` removes it. */
+  | "unused_in_profile";
 
 export type CheckIssue = {
   severity: CheckSeverity;

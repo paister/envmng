@@ -1,14 +1,16 @@
-import { IGNORE_FILE, keyFilter, parseIgnoreFile, type KeyFilter } from "../core/ignore.ts";
+import { keyFilter, type KeyFilter } from "../core/ignore.ts";
 import { collectUsedEnvKeys } from "../../infrastructure/workspace/scan-usage.ts";
-import { readOptional, readText, writeText, exists } from "../../infrastructure/workspace/files.ts";
+import { readText, writeText, exists } from "../../infrastructure/workspace/files.ts";
 import { openWorkspace } from "../../infrastructure/workspace/snapshot.ts";
 import { resolve } from "node:path";
 import {
   analyzeAudit,
   analyzeProfile,
+  findUnusedProfileKeys,
   isCheckPassing,
   recountCheckReport,
   sourceCheckReport,
+  unusedProfileIssues,
   type CheckIssue,
   type CheckReport,
 } from "../check/index.ts";
@@ -19,6 +21,7 @@ import {
 } from "../../infrastructure/catalogue/index.ts";
 import { namedEnvFile } from "../core/names.ts";
 import { parseEnvFile, upsertEnvKey } from "../core/parse.ts";
+import { readIgnorePatterns, workspaceKeepRules } from "./prune.ts";
 
 export type CheckOptions = {
   root: string;
@@ -129,7 +132,15 @@ const buildReports = (
 ): { reports: CheckReport[]; sourceIssues: CheckIssue[] } | null => {
   const { profiles, snapshot, apps } = openWorkspace(root, name);
   if (!profiles.length) return null;
-  const profileReports = profiles.map((profile) => analyzeProfile(snapshot(profile)));
+  const keep = workspaceKeepRules(root, apps);
+  const profileReports = profiles.map((profile) => {
+    const snap = snapshot(profile);
+    const report = analyzeProfile(snap);
+    const unused = unusedProfileIssues(profile, findUnusedProfileKeys(snap, keep));
+    return unused.length
+      ? recountCheckReport({ ...report, issues: [...report.issues, ...unused] })
+      : report;
+  });
 
   const sourceIssues = skipSource
     ? []
@@ -207,11 +218,6 @@ export const applyCheckFixes = (root: string, reports: CheckReport[]): string[] 
  * Validate one profile, or every profile present on disk when `name` is omitted.
  * Always includes a static source ↔ `.env.example` scan (unless `--no-source`).
  */
-/** Patterns from the root `.envmngignore`, or none when the file does not exist. */
-const readIgnorePatterns = (root: string): string[] => {
-  const text = readOptional(resolve(root, IGNORE_FILE));
-  return text === null ? [] : parseIgnoreFile(text);
-};
 
 export const validateWorkspace = ({
   root,

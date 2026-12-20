@@ -586,7 +586,12 @@ test("schema decorators validate values in check, set, watch and run without exp
   const issues = JSON.parse(checked.stdout).reports[0].issues;
   assert.deepEqual(
     issues.map((issue) => `${issue.severity}:${issue.code}:${issue.key}`),
-    ["error:invalid_type:HOST", "warning:deprecated_key:LEGACY", "error:invalid_type:PORT"],
+    [
+      "error:invalid_type:HOST",
+      "warning:deprecated_key:LEGACY",
+      "error:invalid_type:PORT",
+      "warning:unused_in_profile:OLD",
+    ],
   );
   assert.match(
     executeCli(root, ["check", "local", "--no-source"], 1).stdout,
@@ -686,6 +691,7 @@ test("the documented schema example passes, fails and prints as its README shows
       ".envmng.broken:required_empty:SESSION_SECRET",
       "apps/api/.envmng.broken:invalid_type:API_BASE_URL",
       "apps/api/.envmng.broken:invalid_type:LOG_FORMAT",
+      "apps/api/.envmng.broken:unused_in_profile:LEGACY_DB_HOST",
     ],
   );
   assert.match(
@@ -998,4 +1004,103 @@ test("check skips build output and keys listed in .envmngignore", (t) => {
     executeCli(root, ["check", "local"], 1).stderr,
     /\.envmngignore line 2: expected a key such as DEBUG or a prefix such as MASTRA_\*/,
   );
+});
+
+test("prune previews, asks, backs up and always guards prod without printing values", (t) => {
+  const root = fixture(t);
+  const write = (file, text) => {
+    mkdirSync(join(root, file, ".."), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  const read = (file) => readFileSync(join(root, file), "utf8");
+  write(".env.example", "A=\n");
+  write(".envmngignore", "DEBUG\n");
+  write(".envmng.local", "A=1\nOLD=fake-old-secret\nDEBUG=1\n");
+  write(".envmng.prod", "A=2\nOLD=fake-prod-secret\n");
+  write("apps/api/.env.example", "A={{A}}\n");
+  write("apps/api/.envmng.local", "A={{A}}\nGONE=fake-gone\nUSED=1\n");
+  write("apps/api/src/index.ts", "process.env.USED;\n");
+
+  const check = executeCli(root, ["check", "local", "--no-source"]);
+  assert.match(check.stdout, /OLD {2}in no \.env\.example, unused in profile/);
+  assert.match(check.stdout, /GONE {2}in no \.env\.example, unused in profile/);
+  assert.match(check.stdout, /pnpm envmng prune local/);
+  executeCli(root, ["check", "local", "--no-source", "--strict"], 1);
+
+  const preview = executeCli(root, ["prune", "--dry-run"]).stdout;
+  assert.match(
+    preview,
+    /prune local {2}2 keys\n {2}\.envmng\.local {2}\(not in \.env\.example\)\n {4}- OLD\n {4}· DEBUG {2}kept: listed in \.envmngignore/,
+  );
+  assert.match(
+    preview,
+    /apps\/api\/\.envmng\.local[^\n]*\n {4}- GONE\n {4}· USED {2}kept: referenced in source/,
+  );
+  assert.match(preview, /prune prod {2}1 key/);
+  assert.match(preview, /would remove 3 keys from 3 files\. Nothing was written/);
+
+  // Without a terminal: --yes is required, and prod refuses even with --yes.
+  assert.match(
+    executeCli(root, ["prune", "local"], 1).stderr,
+    /--yes[\s\S]*Aborted\. Nothing was written/,
+  );
+  assert.match(
+    executeCli(root, ["prune", "--yes"], 1).stderr,
+    /Pruning prod requires an interactive TTY, even with --yes/,
+  );
+  executeCli(root, ["prune", "prod", "-y"], 1);
+  assert.equal(read(".envmng.prod"), "A=2\nOLD=fake-prod-secret\n");
+  assert.equal(existsSync(join(root, ".envmng.local.bak")), false);
+
+  const applied = executeCli(root, ["prune", "local", "--yes"]);
+  assert.match(
+    applied.stdout,
+    /backup \.envmng\.local\.bak\nbackup apps\/api\/\.envmng\.local\.bak/,
+  );
+  assert.match(
+    applied.stdout,
+    /removed 1 key from \.envmng\.local\nremoved 1 key from apps\/api\/\.envmng\.local/,
+  );
+  assert.match(applied.stdout, /pnpm envmng set local/);
+  assert.equal(read(".envmng.local"), "A=1\nDEBUG=1\n");
+  assert.equal(read("apps/api/.envmng.local"), "A={{A}}\nUSED=1\n");
+  assert.equal(read(".envmng.local.bak"), "A=1\nOLD=fake-old-secret\nDEBUG=1\n");
+  assert.deepEqual(run(root, "list", "--json").match(/"name":"\w+"/g), [
+    '"name":"local"',
+    '"name":"prod"',
+  ]);
+  assert.match(executeCli(root, ["prune", "local"]).stdout, /Nothing to prune\./);
+
+  for (const { stdout, stderr } of [check, applied, { stdout: preview, stderr: "" }]) {
+    assert.doesNotMatch(stdout + stderr, /fake-/);
+  }
+});
+
+test("the CLI reference shows real prune output", (t) => {
+  const root = fixture(t);
+  const write = (file, text) => {
+    mkdirSync(join(root, file, ".."), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  write(".env.example", "API_URL=\n");
+  write(".envmngignore", "DEBUG\n");
+  write(
+    ".envmng.local",
+    "API_URL=https://api.example.test\nOLD_API_URL=https://old.example.test\nDEBUG=1\n",
+  );
+  write("apps/api/.env.example", "API_URL={{API_URL}}\n");
+  write("apps/api/.envmng.local", "API_URL={{API_URL}}\nLEGACY_FLAG=1\n");
+  const reference = readFileSync(new URL("../docs/cli.md", import.meta.url), "utf8").replace(
+    /\r\n/g,
+    "\n",
+  );
+  const section = reference.split("\n## prune\n")[1].split("\n## ")[0];
+  const documented = section.match(/```text\n([\s\S]*?)\n```/)[1];
+  const result = spawnSync(process.execPath, [cli, "prune", "local", "--dry-run"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, NO_COLOR: "1" },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trimEnd(), documented);
 });

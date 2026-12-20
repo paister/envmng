@@ -19,6 +19,7 @@ Every command supports `--help` / `-h`. The CLI uses the nearest ancestor contai
 | How can I preview and confirm a profile interactively? | `envmng switch` |
 | How can I keep generated files in sync while editing? | `envmng watch local` |
 | What's wrong with my profiles, declarations or schema rules? | `envmng check` |
+| How do I remove keys from a profile that no `.env.example` declares anymore? | `envmng prune local` |
 | How do I start a schema from the values I already have? | `envmng schema` |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
@@ -283,6 +284,50 @@ pnpm exec envmng remove <name> --key KEY
 ```
 
 Removes the required `--key KEY` from the root profile only. A missing profile fails; an absent key is a no-op. Examples, consumer templates, other profiles, and generated files remain unchanged. Does not run `set`; resolve remaining references before rendering again.
+
+To remove every key that the examples no longer declare at once, use [`prune`](#prune).
+
+## prune
+
+```bash
+pnpm exec envmng prune local --dry-run
+pnpm exec envmng prune local
+pnpm exec envmng prune
+```
+
+Brings profiles back in line with the examples after keys were dropped from them. `prune` removes every key from a profile file that its `.env.example` does not declare: keys of the root `.envmng.<name>` missing from the root `.env.example`, and keys of each consumer `<dir>/.envmng.<name>` missing from `<dir>/.env.example`. With a name it prunes that profile; without one it prunes every profile found on disk. Choose `remove` instead to delete one key you name, and `delete` to delete a whole profile.
+
+A key stays, and the preview lists it as kept with the reason, when:
+
+- the root [`.envmngignore`](./check.md#ignore-keys-that-only-libraries-read) lists it, by name or `PREFIX*`;
+- the source scan finds it, for example `process.env.KEY`: anywhere in the workspace for root profile keys, inside the consumer for template keys. The scan includes test files and follows the [source scan limits](./check.md#understand-source-scan-limits);
+- for root profile keys, a consumer template or example still references it as `{{KEY}}`, so rendering would break without it.
+
+A file whose `.env.example` is missing is left alone, because nothing says which keys belong there. That applies to root profiles when the root example is missing.
+
+First, `prune` prints a preview per profile and file: the keys it removes (`-`) and the keys it keeps (`·`). It never prints values. Then it asks for confirmation. Without a TTY, pass `--yes`. For `prod` it always asks, even with `--yes`: type `prod` to confirm. Without a TTY, pruning `prod` is not possible; when pruning every profile, any removal from `prod` stops the whole run, so prune the other profiles by name.
+
+Before it changes a file, `prune` copies it to `<file>.bak` next to it, for example `.envmng.local.bak`, replacing an older backup. Profiles are not in Git, so this copy is the way back: rename it to restore. The managed ignore rule `.envmng.*` keeps backups out of Git. Comments, blank lines and the other keys stay as they are; files without removals keep their timestamps. Generated `.env` files are not changed: run `set <name>` afterwards.
+
+For example, `prune local --dry-run` in a workspace whose `.envmngignore` lists `DEBUG`:
+
+```text
+prune local  2 keys
+  .envmng.local  (not in .env.example)
+    - OLD_API_URL
+    · DEBUG  kept: listed in .envmngignore
+  apps/api/.envmng.local  (not in apps/api/.env.example)
+    - LEGACY_FLAG
+
+Dry run: would remove 2 keys from 2 files. Nothing was written.
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--dry-run` | Show the preview and write nothing. No confirmation, also for `prod`. |
+| `--yes`, `-y` | Skip the confirmation. Required without a TTY. Does not apply to `prod`. |
+
+Exits `0` after pruning, a dry run, or when there is nothing to remove; `1` when the confirmation is declined or impossible, no profile exists, or the name is invalid. [`check`](#check) reports the same keys as `unused_in_profile` warnings.
 
 ## check
 

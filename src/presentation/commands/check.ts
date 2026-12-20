@@ -40,5 +40,10 @@ export const checkEnv = (options: CheckOptions) => {
     console.log(`\nFix missing: pnpm envmng check --fix`);
   }
 
+  if (reports.some((report) => report.issues.some((i) => i.code === "unused_in_profile"))) {
+    const target = options.name ? ` ${options.name}` : "";
+    console.log(`\nRemove keys that no .env.example declares: pnpm envmng prune${target}`);
+  }
+
   return result;
 };

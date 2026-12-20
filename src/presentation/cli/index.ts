@@ -9,6 +9,7 @@ import { deleteEnv } from "../commands/delete.ts";
 import { formatEnv } from "../commands/format.ts";
 import { initEnv } from "../commands/init.ts";
 import { removeEnvVar } from "../commands/remove.ts";
+import { pruneEnv } from "../commands/prune.ts";
 import { showStatus, showDiff } from "../commands/inspect.ts";
 import { showSchemaSuggestions } from "../commands/schema.ts";
 import { runEnv } from "../commands/run.ts";
@@ -377,6 +378,38 @@ export const runCli = async (
         },
       )
       .command(
+        "prune [name]",
+        "Remove profile keys that no .env.example declares; omit name = every profile",
+        (y) =>
+          y
+            .positional("name", {
+              describe: "Env profile slug (omit = all existing profiles)",
+              type: "string",
+            })
+            .option("dry-run", {
+              type: "boolean",
+              default: false,
+              describe: "Preview the keys to remove without writing files",
+            })
+            .option("yes", {
+              alias: "y",
+              type: "boolean",
+              default: false,
+              describe: 'Skip confirmation (not for "prod", which always asks)',
+            })
+            .example("$0 prune local --dry-run", "Show which keys would be removed")
+            .example("$0 prune local", "Remove them after confirmation, with a .bak backup")
+            .example("$0 prune --yes", "Every profile without asking; prod still asks"),
+        async (args) => {
+          await pruneEnv({
+            root,
+            name: args.name === undefined || args.name === "" ? undefined : String(args.name),
+            dryRun: Boolean(args.dryRun),
+            yes: Boolean(args.yes),
+          });
+        },
+      )
+      .command(
         "delete <name>",
         "Delete an entire profile (root + consumer .envmng.{name}) — requires confirmation",
         (y) =>
@@ -471,7 +504,10 @@ export const runCli = async (
         (y) => y,
         () => formatEnv({ root }),
       )
-      .demandCommand(1, "Use init | create | set | add | remove | delete | check | format (fmt)")
+      .demandCommand(
+        1,
+        "Use init | create | set | add | remove | prune | delete | check | format (fmt)",
+      )
       .strict()
       .help()
       .alias("h", "help")

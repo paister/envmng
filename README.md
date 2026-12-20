@@ -95,6 +95,7 @@ Both commands leave generated files and the active profile untouched. With `--ap
 | How can I preview and confirm a profile interactively? | `envmng switch` |
 | How can I keep generated files in sync while editing? | `envmng watch local` |
 | What's wrong with my profiles, declarations or schema rules? | `envmng check` |
+| How do I remove keys from a profile that no `.env.example` declares anymore? | `envmng prune local` |
 | How do I start a schema from the values I already have? | `envmng schema` |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
@@ -124,6 +125,7 @@ A passing `check` can still mean several apps depend on a key. Before renaming i
 | `diff <from> <to>`             | Compare rendered profiles by key, with values hidden    |
 | `diff --active`                | Compare files on disk with the active profile           |
 | `add [name]` / `remove <name>` | Manage central values, optionally with `--schema` rules |
+| `prune [name]`                 | Remove profile keys that no `.env.example` declares, with preview and backup |
 | `format`                       | Sort assignments within comment groups                  |
 | `delete <name>`                | Delete profile files                                    |
 

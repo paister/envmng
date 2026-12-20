@@ -17,3 +17,11 @@ export {
   type CheckSeverity,
   type ProfileSnapshot,
 } from "./analysis.ts";
+export {
+  findUnusedProfileKeys,
+  unusedProfileIssues,
+  type KeepReason,
+  type KeepRules,
+  type KeptKey,
+  type UnusedProfileFile,
+} from "./unused.ts";
