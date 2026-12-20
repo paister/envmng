@@ -1132,7 +1132,8 @@ const runServer = (root, env = {}) => {
     },
   );
   assert.ifError(result.error);
-  return result;
+  // Windows may end the lines of an uncaught error's report with CRLF.
+  return { ...result, stderr: result.stderr.replace(/\r\n/g, "\n") };
 };
 
 /** The ```text block after `marker` in the example README. */
