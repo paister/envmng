@@ -23,6 +23,18 @@ export const showKey = (root: string, key: string, includeTests: boolean, json: 
   console.log("Template dependencies");
   for (const { consumer, profile, localKey } of result.links)
     console.log(`  ${consumer}/.envmng.${profile}  ${localKey} ← ${key}`);
+  if (result.appRules.length) {
+    console.log("App rules");
+    for (const rule of result.appRules) {
+      const flags = [
+        rule.type ?? "no @type",
+        rule.required ? "required" : "optional",
+        ...(rule.sensitive ? ["sensitive"] : []),
+        ...(rule.deprecated ? ["deprecated"] : []),
+      ];
+      console.log(`  ${rule.consumer}/.env.example  ${rule.localKey}  ${flags.join("  ")}`);
+    }
+  }
   console.log("Static references");
   for (const ref of result.sources)
     console.log(`  ${ref.file}:${ref.line}:${ref.column}  ${ref.key}`);

@@ -58,6 +58,17 @@ describe("inferSchema", () => {
     ]);
   });
 
+  it("marks keys that carry a sensitive central value", () => {
+    expect(
+      inferSchema({
+        schema: parseEnvSchema(""),
+        keys: ["COOKIE"],
+        profiles: [],
+        sensitiveKeys: new Set(["COOKIE"]),
+      }),
+    ).toEqual([{ key: "COOKIE", decorators: ["@sensitive"] }]);
+  });
+
   it("only suggests name-based rules without profiles", () => {
     expect(inferSchema({ schema: parseEnvSchema(""), keys, profiles: [] })).toEqual([
       { key: "API_TOKEN", decorators: ["@sensitive"] },

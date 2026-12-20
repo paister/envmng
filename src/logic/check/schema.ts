@@ -1,6 +1,7 @@
-import type { EnvSchema, SchemaType } from "../core/schema.ts";
-import { decodeEnvValue } from "../core/parse.ts";
-import type { CheckIssue } from "./analysis.ts";
+import { parseEnvSchema, type EnvSchema, type SchemaType } from "../core/schema.ts";
+import { decodeEnvValue, parseEnvFile } from "../core/parse.ts";
+import { collectPlaceholders, renderTemplate } from "../core/render.ts";
+import type { CheckIssue, ProfileSnapshot } from "./analysis.ts";
 
 /** Problem in the schema itself (bad option, invalid pattern), not in a profile value. */
 class SchemaProblem extends Error {}
@@ -65,7 +66,10 @@ const validators: Record<string, Validator> = {
     BOOLEAN.has(value.trim().toLowerCase())
       ? null
       : "must be true, false, 1, 0, yes, no, on or off",
-  url: (value) => (URL.canParse(value) ? null : "must be an absolute URL"),
+  url: (value) =>
+    value.includes("://") && URL.canParse(value)
+      ? null
+      : "must be an absolute URL with a scheme, such as https://",
   email: (value) => (EMAIL.test(value) ? null : "must be an email address"),
   port(value, type) {
     if (!INTEGER.test(value.trim())) return "must be a port number";
@@ -81,58 +85,67 @@ const validators: Record<string, Validator> = {
 /** Data types that envmng validates; other `@type` names are accepted without checks. */
 export const SUPPORTED_TYPES: readonly string[] = Object.keys(validators);
 
-export type ProfileSchemaInput = {
+export type SchemaTarget = {
   schema: EnvSchema;
-  profileFile: string;
-  /** Raw central values; null when the central profile is missing. */
-  centralValues: ReadonlyMap<string, string> | null;
-  /** Central keys referenced by consumer templates through placeholders. */
-  referenced: ReadonlySet<string>;
+  /** File that holds the decorators, such as `.env.example` or `apps/api/.env.example`. */
+  schemaFile: string;
+  /** File whose values are checked, such as `.envmng.local` or `apps/api/.envmng.local`. */
+  valuesFile: string;
+  /** Decoded values; null skips value rules (for example when the profile file is missing). */
+  values: ReadonlyMap<string, string> | null;
+  /** Keys still in use, which makes `@deprecated` warn. */
+  inUse: ReadonlySet<string>;
+  /** How a deprecated key is still used, for the message. */
+  usage: string;
+  /** Keys whose value could not be rendered; other findings already cover them. */
+  skip?: ReadonlySet<string>;
 };
 
 /**
- * Validate central profile values against `@env-spec` decorators in the root example.
+ * Validate values against `@env-spec` decorators.
  * Messages name keys and rules only, never values.
  */
 export const analyzeSchema = ({
   schema,
-  profileFile,
-  centralValues,
-  referenced,
-}: ProfileSchemaInput): CheckIssue[] => {
+  schemaFile,
+  valuesFile,
+  values,
+  inUse,
+  usage,
+  skip,
+}: SchemaTarget): CheckIssue[] => {
   const issues: CheckIssue[] = [];
   if (schema.error) {
     issues.push({
       severity: "warning",
       code: "invalid_schema",
-      message: `.env.example: ${schema.error}; schema validation skipped`,
-      file: ".env.example",
+      message: `${schemaFile}: ${schema.error}; schema validation skipped`,
+      file: schemaFile,
       refs: [schema.error],
     });
   }
   for (const item of [...schema.items.values()].sort((a, b) => (a.key < b.key ? -1 : 1))) {
     const { key } = item;
-    if (item.deprecated && referenced.has(key)) {
+    if (item.deprecated && inUse.has(key)) {
       const note = item.deprecated === true ? "" : `: ${item.deprecated}`;
       issues.push({
         severity: "warning",
         code: "deprecated_key",
-        message: `${key} is deprecated but still referenced by templates${note}`,
-        file: ".env.example",
+        message: `${key} is deprecated but ${usage}${note}`,
+        file: schemaFile,
         key,
         ...(item.deprecated === true ? {} : { refs: [item.deprecated] }),
       });
     }
-    if (centralValues === null) continue;
-    const raw = centralValues.get(key);
-    const value = raw === undefined ? "" : decodeEnvValue(raw);
+    if (values === null || skip?.has(key)) continue;
+    const value = values.get(key) ?? "";
     if (value === "") {
       if (item.required)
         issues.push({
           severity: "error",
           code: "required_empty",
-          message: `${key} is required but ${raw === undefined ? "missing from" : "empty in"} ${profileFile}`,
-          file: profileFile,
+          message: `${key} is required but ${values.has(key) ? "empty in" : "missing from"} ${valuesFile}`,
+          file: valuesFile,
           key,
         });
       continue;
@@ -145,8 +158,8 @@ export const analyzeSchema = ({
         issues.push({
           severity: "error",
           code: "invalid_type",
-          message: `${key} in ${profileFile} is not a valid ${item.type.name}: ${reason}`,
-          file: profileFile,
+          message: `${key} in ${valuesFile} is not a valid ${item.type.name}: ${reason}`,
+          file: valuesFile,
           key,
           refs: [`${item.type.name}: ${reason}`],
         });
@@ -155,12 +168,77 @@ export const analyzeSchema = ({
       issues.push({
         severity: "warning",
         code: "invalid_schema",
-        message: `.env.example: @type for ${key}: ${error.message}; type check skipped`,
-        file: ".env.example",
+        message: `${schemaFile}: @type for ${key}: ${error.message}; type check skipped`,
+        file: schemaFile,
         key,
         refs: [error.message],
       });
     }
+  }
+  return issues;
+};
+
+const decodeAll = (text: string) => {
+  const values = new Map<string, string>();
+  for (const [key, raw] of parseEnvFile(text)) values.set(key, decodeEnvValue(raw));
+  return values;
+};
+
+/**
+ * Render each consumer assignment with central values and decode it like the generated `.env`.
+ * Assignments with unresolved placeholders are returned in `unresolved` instead.
+ */
+export const renderConsumerValues = (
+  templateText: string,
+  central: ReadonlyMap<string, string>,
+) => {
+  const values = new Map<string, string>();
+  const unresolved = new Set<string>();
+  for (const [key, raw] of parseEnvFile(templateText)) {
+    const { text, missing } = renderTemplate(raw, central as Map<string, string>);
+    if (missing.length) unresolved.add(key);
+    else values.set(key, decodeEnvValue(text));
+  }
+  return { values, unresolved };
+};
+
+/**
+ * Schema findings for one profile: central values against the root example, and each
+ * consumer's rendered values against that consumer's example.
+ */
+export const analyzeProfileSchema = (snap: ProfileSnapshot): CheckIssue[] => {
+  const central = snap.centralText === null ? null : parseEnvFile(snap.centralText);
+  const referenced = new Set(
+    snap.apps.flatMap(({ templateText }) => collectPlaceholders(templateText ?? "")),
+  );
+  const issues = analyzeSchema({
+    schema: parseEnvSchema(snap.rootExampleText),
+    schemaFile: ".env.example",
+    valuesFile: snap.profileFile,
+    values: snap.centralText === null ? null : decodeAll(snap.centralText),
+    inUse: referenced,
+    usage: "still referenced by templates",
+  });
+  for (const app of snap.apps) {
+    if (app.exampleText === null) continue;
+    const templateFile = `${app.relPath}/${snap.profileFile}`;
+    const rendered =
+      central === null || app.templateText === null
+        ? null
+        : renderConsumerValues(app.templateText, central);
+    issues.push(
+      ...analyzeSchema({
+        schema: parseEnvSchema(app.exampleText),
+        schemaFile: `${app.relPath}/.env.example`,
+        valuesFile: templateFile,
+        values: rendered?.values ?? null,
+        inUse: new Set(
+          [...(rendered?.values ?? [])].filter(([, value]) => value !== "").map(([key]) => key),
+        ),
+        usage: `still set in ${templateFile}`,
+        skip: rendered?.unresolved,
+      }),
+    );
   }
   return issues;
 };

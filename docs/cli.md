@@ -170,7 +170,7 @@ Static references
 Impact: 1 app, 1 template, 1 source reference
 ```
 
-When the root `.env.example` describes the key with [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators), a `Schema` block lists its description, type, required and sensitive flags, example, documentation links and deprecation.
+When the root `.env.example` describes the key with [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators), a `Schema` block lists its description, type, required and sensitive flags, example, documentation links and deprecation. An `App rules` block lists [app rules](./check.md#rules-for-app-values) for consumer keys built from this key, such as `API_BASE_URL=http://localhost:{{PORT}}/api`.
 
 Use the central name as the argument. Each link identifies the profile, consumer and local assignment. Multiple placeholders in a value can link the same assignment to different central keys. Repeated references to one key in that assignment count once. Counts cover distinct consumers, template files and static accesses. A source location shared by several profiles counts once. Paths start at the workspace root. Line and column numbers start at one and point to the beginning of the access.
 
@@ -195,17 +195,17 @@ pnpm exec envmng schema
 pnpm exec envmng schema -p local -p staging --write
 ```
 
-Suggests [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators) for keys in the root `.env.example`, learned from central profile values. By default it reads every root `.envmng.<name>`; `--profile` (`-p`, repeatable) selects profiles.
+Suggests [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators) for the root `.env.example`, learned from central profile values, and for each consumer `.env.example`, learned from its [rendered values](./check.md#rules-for-app-values). By default it reads every root `.envmng.<name>`; `--profile` (`-p`, repeatable) selects profiles. Consumer keys that only pass a central value through, such as `PORT={{PORT}}`, get no suggestions because the root rule covers them.
 
 | Rule | Suggested when |
 | --- | --- |
 | `@required` | Every selected profile sets a non-empty value. `@optional` instead when the header sets `@defaultRequired` and a value is empty. |
-| `@sensitive` | The name contains `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PRIVATE`, `CREDENTIAL` or `API_KEY`, ends in `_KEY`, or a value is a URL with a password. `@public` instead when the header sets `@defaultSensitive`. |
+| `@sensitive` | The name contains `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PRIVATE`, `CREDENTIAL` or `API_KEY`, ends in `_KEY`, or a value is a URL with a password. A consumer key is also sensitive when its template references such a central key or one marked `@sensitive`. `@public` instead when the header sets `@defaultSensitive`. |
 | `@type` | Every non-empty value fits the type, checked in this order: `boolean` (`true`/`false`), `port` (name contains `PORT`, integer up to 65535), `number`, `url` (contains `://`), `email`. |
 
 A key keeps every decorator kind it already has, so running the command again adds nothing new. Enums, string rules and `@deprecated` are left to you. The output lists keys and rules but never values.
 
-Without `--write`, the command only prints the suggestions. With `--write`, it adds one comment line directly above each key and keeps existing comments and line endings. It refuses to write when the root example has syntax errors or a suggestion would not attach to its key. Review the change before committing: suggestions reflect today's values, not the intended contract. Add `--json` for `file`, `profiles`, `suggestions` (key and decorators) and `written`.
+Without `--write`, the command only prints the suggestions. With `--write`, it adds one comment line directly above each key and keeps existing comments and line endings. It prepares and verifies every file first and writes nothing when an example has syntax errors or a suggestion would not attach to its key. Review the change before committing: suggestions reflect today's values, not the intended contract. Add `--json` for `profiles`, `files` (each with `file` and `suggestions` of key and decorators) and `written`.
 
 ## JSON output
 
@@ -217,8 +217,8 @@ Append `--json` to any command below for one JSON document on stdout. Reports om
 | `check` | `ok`, `reports` with issues and counts, and `fixed` with repair messages. With no discovered profiles, `error` explains the failure. |
 | `status` | `profile`, `pending`, and `files` with path, existence flag and planned action |
 | `diff` | `from`, `to`, and `files` with optional notes and per-key changes (+, - or ~). Incompatible with `--show-values`. |
-| `inspect` | `key`, `found`, `profiles`, `schema`, `links`, `sources` and `impact`. `schema` is null without a root example entry; otherwise it has `description`, `required`, `sensitive`, `type`, `typeChecked`, `example`, `docs` and `deprecated`. |
-| `schema` | `file`, `profiles`, `suggestions` with key and decorators, and `written` |
+| `inspect` | `key`, `found`, `profiles`, `schema`, `links`, `appRules`, `sources` and `impact`. `schema` is null without a root example entry; otherwise it has `description`, `required`, `sensitive`, `type`, `typeChecked`, `example`, `docs` and `deprecated`. `appRules` lists consumer keys with decorators that use the key, with `consumer`, `localKey`, `required`, `sensitive`, `type` and `deprecated`. |
+| `schema` | `profiles`, `files` with `file` and `suggestions` (key and decorators), and `written` |
 | `matrix` | `mode`, `columns` and `rows`. Each row has a key and cells in column order. Cells are `referenced` or `none` for apps and `set`, `empty` or `missing` for profiles. |
 
 ```bash

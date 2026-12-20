@@ -1,7 +1,6 @@
 import { decodeEnvValue, parseEnvFile } from "../core/parse.ts";
-import { parseEnvSchema } from "../core/schema.ts";
 import { collectPlaceholders } from "../core/render.ts";
-import { analyzeSchema } from "./schema.ts";
+import { analyzeProfileSchema } from "./schema.ts";
 
 export type CheckSeverity = "error" | "warning";
 
@@ -113,7 +112,6 @@ export const analyzeProfile = (snap: ProfileSnapshot): CheckReport => {
 
   /** key → app template files that reference it via {{KEY}} */
   const emptyRefs = new Map<string, string[]>();
-  const referenced = new Set<string>();
   const unresolvedRefs = new Map<string, string[]>();
 
   for (const app of snap.apps) {
@@ -145,7 +143,6 @@ export const analyzeProfile = (snap: ProfileSnapshot): CheckReport => {
     }
 
     for (const key of collectPlaceholders(app.templateText)) {
-      referenced.add(key);
       if (centralValues === null) continue;
       if (!centralValues.has(key)) {
         const refs = unresolvedRefs.get(key) ?? [];
@@ -175,14 +172,11 @@ export const analyzeProfile = (snap: ProfileSnapshot): CheckReport => {
     });
   }
 
-  const schemaIssues = analyzeSchema({
-    schema: parseEnvSchema(snap.rootExampleText),
-    profileFile,
-    centralValues,
-    referenced,
-  });
+  const schemaIssues = analyzeProfileSchema(snap);
   const requiredEmpty = new Set(
-    schemaIssues.filter((i) => i.code === "required_empty").map((i) => i.key),
+    schemaIssues
+      .filter((i) => i.code === "required_empty" && i.file === profileFile)
+      .map((i) => i.key),
   );
 
   for (const key of [...emptyRefs.keys()].sort()) {

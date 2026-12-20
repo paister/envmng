@@ -658,6 +658,10 @@ test("the documented schema example passes, fails and prints as its README shows
   );
   assert.match(inspected, /docs: https:\/\/www\.postgresql\.org/);
 
+  assert.match(
+    envmng(["inspect", "PORT"]).stdout,
+    /App rules\n {2}apps\/api\/\.env\.example {2}API_BASE_URL {2}url {2}required\n/,
+  );
   const broken = envmng(["check", "broken", "-v"], 1).stdout.trimEnd();
   const readme = text(join(example, "README.md"));
   const [suggested, documented] = [...readme.matchAll(/```text\n([\s\S]*?)\n```/g)].map(
@@ -672,15 +676,25 @@ test("the documented schema example passes, fails and prints as its README shows
   assert.doesNotMatch(broken, /localhost|verbose|maybe/);
   const report = JSON.parse(envmng(["check", "broken", "--json"], 1).stdout);
   assert.deepEqual(
-    report.reports[0].issues.map((issue) => `${issue.code}:${issue.key}`),
+    report.reports[0].issues.map((issue) => `${issue.file}:${issue.code}:${issue.key}`),
     [
-      "invalid_type:DATABASE_URL",
-      "deprecated_key:DB_HOST",
-      "invalid_type:ENABLE_METRICS",
-      "invalid_type:LOG_LEVEL",
-      "invalid_type:PORT",
-      "required_empty:SESSION_SECRET",
+      ".envmng.broken:invalid_type:DATABASE_URL",
+      ".env.example:deprecated_key:DB_HOST",
+      ".envmng.broken:invalid_type:ENABLE_METRICS",
+      ".envmng.broken:invalid_type:LOG_LEVEL",
+      ".envmng.broken:invalid_type:PORT",
+      ".envmng.broken:required_empty:SESSION_SECRET",
+      "apps/api/.envmng.broken:invalid_type:API_BASE_URL",
+      "apps/api/.envmng.broken:invalid_type:LOG_FORMAT",
     ],
+  );
+  assert.match(
+    executeCli(
+      root,
+      ["run", "broken", "--app", "apps/api", "--strict", "--yes", "--", process.execPath, "-e", ""],
+      1,
+    ).stderr,
+    /API_BASE_URL in apps\/api\/\.envmng\.broken is not a valid url/,
   );
 
   const before = readFileSync(join(root, "apps/api/.env"), "utf8");
@@ -689,45 +703,69 @@ test("the documented schema example passes, fails and prints as its README shows
   assert.match(envmng(["set", "broken"]).stderr, /SESSION_SECRET is required but empty/);
 });
 
-test("schema suggests decorators from profile values and writes them only on request", (t) => {
+test("schema suggests decorators for the root and apps and writes them only on request", (t) => {
   const example = fileURLToPath(new URL("../examples/schema/", import.meta.url));
   const root = fixture(t);
   cpSync(example, root, { recursive: true });
-  const examplePath = join(root, ".env.example");
-  const plain = readFileSync(examplePath, "utf8")
-    .split(/\r?\n/)
-    .filter((line) => !line.startsWith("# @") && line !== "# ---")
-    .join("\n");
-  writeFileSync(examplePath, plain);
+  const strip = (file) => {
+    const plain = readFileSync(join(root, file), "utf8")
+      .split(/\r?\n/)
+      .filter((line) => !line.startsWith("# @") && line !== "# ---")
+      .join("\n");
+    writeFileSync(join(root, file), plain);
+    return plain;
+  };
+  const rootPlain = strip(".env.example");
+  const appPlain = strip("apps/api/.env.example");
 
   const preview = run(root, "schema", "--json");
-  assert.doesNotMatch(preview, /example-password|example-session-secret|localhost|verbose/);
+  assert.doesNotMatch(preview, /example-password|example-session-secret|localhost|verbose|yaml/);
   const report = JSON.parse(preview);
   assert.deepEqual(report.profiles, ["broken", "local"]);
   assert.equal(report.written, false);
-  assert.equal(readFileSync(examplePath, "utf8"), plain);
+  assert.equal(readFileSync(join(root, ".env.example"), "utf8"), rootPlain);
+  assert.equal(readFileSync(join(root, "apps/api/.env.example"), "utf8"), appPlain);
 
-  const local = JSON.parse(run(root, "schema", "-p", "local", "--json")).suggestions;
+  const local = JSON.parse(run(root, "schema", "-p", "local", "--json")).files;
   assert.deepEqual(local, [
-    { key: "DATABASE_URL", decorators: ["@required", "@sensitive", "@type=url"] },
-    { key: "PORT", decorators: ["@required", "@type=port"] },
-    { key: "LOG_LEVEL", decorators: ["@required"] },
-    { key: "SESSION_SECRET", decorators: ["@required", "@sensitive"] },
-    { key: "ENABLE_METRICS", decorators: ["@required", "@type=boolean"] },
+    {
+      file: ".env.example",
+      suggestions: [
+        { key: "DATABASE_URL", decorators: ["@required", "@sensitive", "@type=url"] },
+        { key: "PORT", decorators: ["@required", "@type=port"] },
+        { key: "LOG_LEVEL", decorators: ["@required"] },
+        { key: "SESSION_SECRET", decorators: ["@required", "@sensitive"] },
+        { key: "ENABLE_METRICS", decorators: ["@required", "@type=boolean"] },
+      ],
+    },
+    {
+      file: "apps/api/.env.example",
+      suggestions: [
+        { key: "API_BASE_URL", decorators: ["@required", "@type=url"] },
+        { key: "LOG_FORMAT", decorators: ["@required"] },
+      ],
+    },
   ]);
 
-  assert.match(run(root, "schema", "-p", "local", "--write"), /5 keys, 10 decorators added/);
-  const written = readFileSync(examplePath, "utf8");
   assert.match(
-    written,
+    run(root, "schema", "-p", "local", "--write"),
+    /7 keys, 13 decorators in 2 files added/,
+  );
+  assert.match(
+    readFileSync(join(root, ".env.example"), "utf8"),
     /# Connection string for the main database\n# @required @sensitive @type=url\nDATABASE_URL=/,
+  );
+  assert.match(
+    readFileSync(join(root, "apps/api/.env.example"), "utf8"),
+    /# @required @type=url\nAPI_BASE_URL=http:\/\/localhost:\{\{PORT\}\}\/api/,
   );
   assert.match(run(root, "schema", "-p", "local"), /Nothing to suggest/);
   run(root, "check", "local", "--strict");
   executeCli(root, ["check", "broken"], 1);
 
   executeCli(root, ["schema", "-p", "missing"], 1);
-  writeFileSync(examplePath, 'A="unterminated\n');
+  const before = readFileSync(join(root, ".env.example"), "utf8");
+  writeFileSync(join(root, "apps/api/.env.example"), 'A="unterminated\n');
   executeCli(root, ["schema", "--write"], 1);
-  assert.equal(readFileSync(examplePath, "utf8"), 'A="unterminated\n');
+  assert.equal(readFileSync(join(root, ".env.example"), "utf8"), before);
 });

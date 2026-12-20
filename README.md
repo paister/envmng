@@ -61,7 +61,7 @@ Run `npx envmng watch local` to activate the profile and regenerate changed file
 
 ## Validate values with a schema
 
-Describe keys in the root `.env.example` with [`@env-spec`](https://varlock.dev/env-spec/overview/) comments, the format used by varlock. `check` then reports missing required values and values that do not match their type, without printing them.
+Describe keys in the root `.env.example` with [`@env-spec`](https://varlock.dev/env-spec/overview/) comments, the format used by varlock. Describe app values, such as `API_URL=https://{{HOST}}/api` or app-only keys, in that app's `.env.example`; they are checked after rendering. `check` then reports missing required values and values that do not match their type, without printing them.
 
 ```dotenv
 # Connection string for the main database
@@ -75,7 +75,7 @@ PORT=
 DB_HOST=
 ```
 
-Start from the values you already have: `npx envmng schema` suggests `@required`, `@sensitive` and type rules from your profiles, and `--write` adds them. `set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. See [schema decorators](./docs/check.md#describe-keys-with-env-spec-decorators) for supported types and options, and the [schema example](./examples/schema/) for a complete workspace with a valid and a broken profile.
+Start from the values you already have: `npx envmng schema` suggests `@required`, `@sensitive` and type rules for the root and every app from your profiles, and `--write` adds them. `set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. See [schema decorators](./docs/check.md#describe-keys-with-env-spec-decorators) for supported types and options, and the [schema example](./examples/schema/) for a complete workspace with a valid and a broken profile.
 
 ## Preview or run a profile
 

@@ -1,8 +1,7 @@
 import { readOptional as read } from "../../infrastructure/workspace/files.ts";
 import { join } from "node:path";
 import { isEmptyEnvValue } from "../check/analysis.ts";
-import { analyzeSchema } from "../check/schema.ts";
-import { parseEnvSchema } from "../core/schema.ts";
+import { analyzeProfileSchema } from "../check/schema.ts";
 import { openWorkspace } from "../../infrastructure/workspace/snapshot.ts";
 import { assertEnvName, namedEnvFile } from "../core/names.ts";
 import { parseEnvFile } from "../core/parse.ts";
@@ -67,18 +66,10 @@ export const planEnvironment = (root: string, name: string) => {
   });
 };
 
-/** `@env-spec` findings for one profile, without values. */
-export const checkProfileSchema = (root: string, name: string) => {
-  const snap = openWorkspace(root, name).snapshot(name);
-  const referenced = new Set(
-    snap.apps.flatMap(({ templateText }) => collectPlaceholders(templateText ?? "")),
+/** `@env-spec` findings for one profile, root and consumers, without values. */
+export const checkProfileSchema = (root: string, name: string) =>
+  analyzeProfileSchema(openWorkspace(root, name).snapshot(name)).map(
+    ({ severity, code, key, file, message }) => ({ severity, code, key, file, message }),
   );
-  return analyzeSchema({
-    schema: parseEnvSchema(snap.rootExampleText),
-    profileFile: snap.profileFile,
-    centralValues: snap.centralText === null ? null : parseEnvFile(snap.centralText),
-    referenced,
-  }).map(({ severity, code, key, message }) => ({ severity, code, key, message }));
-};
 
 export type SchemaFinding = ReturnType<typeof checkProfileSchema>[number];

@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vite-plus/test";
 import { parseEnvSchema } from "../core/schema.ts";
-import { parseEnvFile } from "../core/parse.ts";
+import { decodeEnvValue, parseEnvFile } from "../core/parse.ts";
 import { analyzeProfile } from "./analysis.ts";
-import { analyzeSchema } from "./schema.ts";
+import { analyzeProfileSchema, analyzeSchema } from "./schema.ts";
 
 const check = (schemaText: string, centralText: string | null, referenced: string[] = []) =>
   analyzeSchema({
     schema: parseEnvSchema(schemaText),
-    profileFile: ".envmng.local",
-    centralValues: centralText === null ? null : parseEnvFile(centralText),
-    referenced: new Set(referenced),
+    schemaFile: ".env.example",
+    valuesFile: ".envmng.local",
+    values:
+      centralText === null
+        ? null
+        : new Map([...parseEnvFile(centralText)].map(([k, v]) => [k, decodeEnvValue(v)])),
+    inUse: new Set(referenced),
+    usage: "still referenced by templates",
   });
 
 const codes = (issues: ReturnType<typeof check>) => issues.map((i) => `${i.code}:${i.key ?? ""}`);
@@ -112,5 +117,60 @@ describe("analyzeProfile with a schema", () => {
       "required_empty:TOKEN",
     ]);
     expect(report.errorCount).toBe(2);
+  });
+});
+
+describe("analyzeProfileSchema for consumers", () => {
+  const snap = (
+    templateText: string | null,
+    centralText: string | null = "HOST_IP=10.0.0.1\n",
+  ) => ({
+    name: "local",
+    profileFile: ".envmng.local",
+    rootExampleText: "HOST_IP=\n",
+    centralText,
+    apps: [
+      {
+        relPath: "apps/api",
+        exampleText: [
+          "# @required @type=url",
+          "HOST_URL=https://{{HOST_IP}}/api",
+          "# @type=enum(json, pretty)",
+          "FORMAT=json",
+          '# @deprecated="use FORMAT"',
+          "OLD_FORMAT=",
+        ].join("\n"),
+        templateText,
+      },
+    ],
+  });
+  const found = (issues: ReturnType<typeof analyzeProfileSchema>) =>
+    issues.map((i) => `${i.file}:${i.code}:${i.key ?? ""}`);
+
+  it("checks rendered and app-only values against the consumer schema", () => {
+    expect(analyzeProfileSchema(snap("HOST_URL=https://{{HOST_IP}}/api\nFORMAT=json\n"))).toEqual(
+      [],
+    );
+    const issues = analyzeProfileSchema(
+      snap("HOST_URL={{HOST_IP}}/api\nFORMAT=yaml\nOLD_FORMAT=x\n"),
+    );
+    expect(found(issues)).toEqual([
+      "apps/api/.envmng.local:invalid_type:FORMAT",
+      "apps/api/.envmng.local:invalid_type:HOST_URL",
+      "apps/api/.env.example:deprecated_key:OLD_FORMAT",
+    ]);
+    expect(JSON.stringify(issues)).not.toMatch(/10\.0\.0\.1|yaml/);
+  });
+
+  it("requires rendered values and leaves unresolved placeholders to other findings", () => {
+    expect(found(analyzeProfileSchema(snap("FORMAT=json\n")))).toEqual([
+      "apps/api/.envmng.local:required_empty:HOST_URL",
+    ]);
+    expect(found(analyzeProfileSchema(snap("HOST_URL=https://{{MISSING}}\n")))).toEqual([]);
+  });
+
+  it("skips consumer values without a template or central profile", () => {
+    expect(analyzeProfileSchema(snap(null))).toEqual([]);
+    expect(analyzeProfileSchema(snap("FORMAT=yaml\n", null))).toEqual([]);
   });
 });

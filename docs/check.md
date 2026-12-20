@@ -27,14 +27,14 @@ Errors always fail; warnings fail only in strict mode.
 | `missing_app_template`   | Error   | Run `pnpm exec envmng create <name>` to copy missing templates without replacing existing files.                                                                                           |
 | `unresolved_placeholder` | Error   | Add the referenced key to the central profile, or correct/remove the consumer placeholder.                                                                                                 |
 | `used_missing`           | Error   | Source uses a key absent from the consumer example. Confirm the runtime contract, declare `KEY={{KEY}}` in the example and profile templates (or use repairs), then supply central values. |
-| `required_empty`         | Error   | A key marked `@required` in the root `.env.example` is missing or empty in the central profile. Fill it, or mark the key `@optional`.                                                      |
-| `invalid_type`           | Error   | A central value does not match its `@type` rule. Run with `-v` to see the rule, then correct the value or the schema. The value itself is never printed.                                   |
+| `required_empty`         | Error   | A key marked `@required` is missing or empty: in the central profile for root rules, or after rendering a consumer template for app rules. Fill it, or mark the key `@optional`. |
+| `invalid_type`           | Error   | A central value, or a rendered consumer value, does not match its `@type` rule. Run with `-v` to see the rule, then correct the value or the schema. The value itself is never printed. |
 | `empty_value`            | Warning | A central value referenced by a consumer placeholder is blank, `""`, or `''`. Fill it or confirm the empty value is intentional.                                                           |
 | `drift_central_key`      | Warning | Add the missing root example key to the central profile with an appropriate value. Repairs copy the sample.                                                                                |
 | `drift_app_key`          | Warning | Add the missing consumer example assignment to its profile template. Repairs copy the example value.                                                                                       |
 | `missing_root_example`   | Warning | Restore a root catalogue with empty/safe samples. Central drift cannot be checked; creation requires this file.                                                                            |
-| `deprecated_key`         | Warning | A key marked `@deprecated` is still referenced by a consumer template. Move templates to the replacement key named in the message.                                                        |
-| `invalid_schema`         | Warning | Decorators in the root `.env.example` cannot be read (syntax error) or applied (for example an invalid `matches` pattern). The affected checks are skipped; fix the schema.               |
+| `deprecated_key`         | Warning | A root key marked `@deprecated` is still referenced by a consumer template, or an app key marked `@deprecated` is still set in its template. Move to the replacement named in the message. |
+| `invalid_schema`         | Warning | Decorators in a root or consumer `.env.example` cannot be read (syntax error) or applied (for example an invalid `matches` pattern). The affected checks are skipped; fix the schema. |
 | `declared_unused`        | Warning | **Opt-in** (`--unused`). Check dynamic access, shared packages, and external configuration before removing a declaration; detection is not proof that a key is unused.                     |
 
 Drift compares key presence, not values, and ignores extra profile keys. Empty-value warnings cover referenced central keys only—not every central value or literal consumer assignment. See the [CLI reference](./cli.md#check) for expanded diagnostic output and source-only exclusions.
@@ -73,9 +73,29 @@ ENABLE_METRICS=
 DB_HOST=
 ```
 
-To start from existing values, run [`envmng schema`](./cli.md#schema). It suggests `@required`, `@sensitive` and simple `@type` rules from your profiles and adds them with `--write`. The [example README](https://github.com/paister/envmng/tree/main/examples/schema#start-a-schema-from-existing-values) shows the output.
+To start from existing values, run [`envmng schema`](./cli.md#schema). It suggests `@required`, `@sensitive` and simple `@type` rules from your profiles, for the root and every app, and adds them with `--write`. The [example README](https://github.com/paister/envmng/tree/main/examples/schema#start-a-schema-from-existing-values) shows the output.
 
-envmng validates the selected central profile against these decorators. Consumer templates and generated files are not checked separately: they receive their values from the central profile.
+envmng validates the selected central profile against these decorators.
+
+### Rules for app values
+
+A consumer `.env.example` takes decorators the same way. Its rules apply to the consumer's values **after rendering**, that is, the value that `set` writes to that app's `.env`. This covers values that the root cannot describe:
+
+```dotenv
+# Public address of the API, built from the shared port
+# @required @type=url
+API_BASE_URL=http://localhost:{{PORT}}/api
+
+# Only this app uses it, so it has no root entry
+# @type=enum(json, pretty)
+LOG_FORMAT=json
+```
+
+- A composed value such as `https://{{HOST_IP}}/api` is checked as a whole, so the app can require a `url` while the root describes `HOST_IP` with its own rule.
+- An app-only value such as `LOG_FORMAT=json` is checked even though the root has no such key.
+- A key that only passes a shared value through, such as `PORT={{PORT}}` or `DB={{DATABASE_URL}}`, is already checked by the root rule and needs no app rule.
+- A consumer key with an unresolved placeholder is reported as `unresolved_placeholder` and skipped by the schema check.
+- App findings name the consumer template, for example `apps/api/.envmng.local`. An app-level `@deprecated` warns while that template still sets a non-empty value.
 
 | Decorator | Effect in envmng |
 | --- | --- |
@@ -99,7 +119,7 @@ Supported types and options:
 
 Values are decoded the way dotenv loads them, so quotes and inline comments are removed before validation. Other decorators and types from varlock, such as `@type=uuid`, `@import` or function values like `varlock(…)`, are accepted without effect, so an existing varlock schema still loads. `inspect` marks such types as not checked.
 
-Schema findings appear in `check`. `set`, `watch` and `run` evaluate them too: `set --strict` and `run --strict` refuse to proceed on any finding, `watch` blocks on errors, and a plain `set` or `run` prints them as warnings.
+Schema findings appear in `check`. `set`, `watch` and `run` evaluate them too: `set --strict` and `run --strict` refuse to proceed on any finding, `watch` blocks on errors, and a plain `set` or `run` prints them as warnings. `run` checks root rules, and with `--app` also the rules of that app only.
 
 ## Apply repairs with `--fix`
 
