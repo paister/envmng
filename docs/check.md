@@ -35,9 +35,10 @@ Errors always fail; warnings fail only in strict mode.
 | `missing_root_example`   | Warning | Restore a root catalogue with empty/safe samples. Central drift cannot be checked; creation requires this file.                                                                            |
 | `deprecated_key`         | Warning | A root key marked `@deprecated` is still referenced by a consumer template, or an app key marked `@deprecated` is still set in its template. Move to the replacement named in the message. |
 | `invalid_schema`         | Warning | A decorator comment in a root or consumer `.env.example` cannot be read (the message gives line and column), is separated from its key by a blank line or divider, names an unknown `@type` (with a suggestion such as "did you mean port?"), or cannot be applied (for example an invalid `matches` pattern). Only the affected rules are skipped; fix the schema. |
+| `unused_in_profile`      | Warning | A profile file sets a key that its `.env.example` does not declare, and neither `.envmngignore`, the source scan nor, for root profiles, a `{{KEY}}` in a consumer template keeps it. Typically left over after a key was removed from the examples. Run [`prune <name>`](./cli.md#prune) to remove it, or declare the key in the example if it is still needed. |
 | `declared_unused`        | Warning | **Opt-in** (`--unused`). Check dynamic access, shared packages, and external configuration before removing a declaration; detection is not proof that a key is unused.                     |
 
-Drift compares key presence, not values, and ignores extra profile keys. Empty-value warnings cover referenced central keys only—not every central value or literal consumer assignment. See the [CLI reference](./cli.md#check) for expanded diagnostic output and source-only exclusions.
+Drift compares key presence, not values. Extra profile keys are reported separately as `unused_in_profile`. Empty-value warnings cover referenced central keys only—not every central value or literal consumer assignment. See the [CLI reference](./cli.md#check) for expanded diagnostic output and source-only exclusions.
 
 ## Describe keys with schema decorators
 
@@ -138,7 +139,7 @@ Schema findings appear in `check`. `set`, `watch` and `run` evaluate them too: `
 Repairs do not:
 
 - Create missing profile files or a missing root example; use `create` after restoring the root example.
-- Generate secrets, fill existing empty values, remove unused keys, render `.env`, or activate a profile.
+- Generate secrets, fill existing empty values, remove unused keys (use [`prune`](./cli.md#prune)), render `.env`, or activate a profile.
 - Repeat until clean. One pass runs, then changed files are re-analyzed; new drift may require another pass.
 
 Copied samples may not be usable values. A repair can leave missing central values or strict-mode warnings, so inspect the resulting report and edit private profiles before activation. Source-scan exclusions also constrain source-driven repairs; see [CLI flags](./cli.md#check).
@@ -165,7 +166,7 @@ DEBUG
 MASTRA_*
 ```
 
-Each line is one key, or a prefix ending in `*`. Blank lines and lines starting with `#` are skipped; any other line makes `check` fail with its line number. `--ignore KEY` adds keys for one run. Both only affect the source comparison, never profile findings.
+Each line is one key, or a prefix ending in `*`. Blank lines and lines starting with `#` are skipped; any other line makes `check` fail with its line number. `.envmngignore` also protects these keys in profiles: `check` does not report them as `unused_in_profile` and [`prune`](./cli.md#prune) keeps them. `--ignore KEY` adds keys for one run, only for the source comparison. Neither affects other profile findings.
 
 This is a text/regex scan, not runtime or dependency analysis:
 

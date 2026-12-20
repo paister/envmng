@@ -63,7 +63,7 @@ envmng check broken -v
 The valid profile passes and generates `.env` and `apps/api/.env`. The broken profile fails with exit code 1 and names each rule without printing a value. Root findings point to `.envmng.broken`, app findings to `apps/api/.envmng.broken`:
 
 ```text
-check broken  ✕ 7 error(s) · 1 warning(s)
+check broken  ✕ 7 error(s) · 2 warning(s)
 ├── .envmng.broken
 │   └── ✕ errors (5)
 │       ├── DATABASE_URL  value does not match @type
@@ -80,11 +80,17 @@ check broken  ✕ 7 error(s) · 1 warning(s)
 │       └── DB_HOST  deprecated, still referenced
 │           └── use DATABASE_URL
 └── apps/api/.envmng.broken
-    └── ✕ errors (2)
-        ├── API_BASE_URL  value does not match @type
-        │   └── url: must be an absolute URL with a scheme, such as https://
-        └── LOG_FORMAT  value does not match @type
-            └── enum: must be one of json, pretty
+    ├── ✕ errors (2)
+    │   ├── API_BASE_URL  value does not match @type
+    │   │   └── url: must be an absolute URL with a scheme, such as https://
+    │   └── LOG_FORMAT  value does not match @type
+    │       └── enum: must be one of json, pretty
+    └── ⚠ warnings (1)
+        └── LEGACY_DB_HOST  in no .env.example, unused in profile
+
+Remove keys that no .env.example declares: pnpm envmng prune broken
 ```
+
+The broken API template also still sets `LEGACY_DB_HOST`, which `apps/api/.env.example` does not declare, so `check` warns that it is unused and suggests [`prune`](../../docs/cli.md#prune).
 
 `set broken --strict` refuses to write files for the same reasons. Without `--strict`, `set broken` writes the files and prints the findings as warnings. `run broken --app apps/api --strict` checks the root and the API, but not other apps.

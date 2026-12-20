@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join } from "node:path";
+import { extname, join, sep } from "node:path";
 
 /**
  * Dependency, build and cache dirs. Skipped in every scan, also when Git tracks them; outside
@@ -209,4 +209,23 @@ export const collectUsedEnvKeys = (
     }
   }
   return { keys, filesScanned: files.length };
+};
+
+/**
+ * Keys referenced anywhere under `root`, tests included, and per consumer directory. Scans the
+ * workspace once; a reference counts for the consumer whose directory contains the file.
+ */
+export const collectWorkspaceUsage = (
+  root: string,
+  consumers: readonly { dir: string; relPath: string }[],
+): { anywhere: Set<string>; byConsumer: Map<string, Set<string>> } => {
+  const byConsumer = new Map(consumers.map(({ relPath }) => [relPath, new Set<string>()]));
+  const { keys } = collectUsedEnvKeys(root, {
+    includeTests: true,
+    onReference: ({ key, file }) => {
+      const owner = consumers.find(({ dir }) => file.startsWith(dir + sep));
+      if (owner) byConsumer.get(owner.relPath)!.add(key);
+    },
+  });
+  return { anywhere: keys, byConsumer };
 };

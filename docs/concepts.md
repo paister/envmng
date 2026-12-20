@@ -24,7 +24,7 @@ repository/
     └── .env              # DATABASE_URL=postgres://localhost/app
 ```
 
-`create local` copies examples into missing `.envmng.local` files. `set local` generates `.env` from those profile files. Later changes to examples do not automatically update existing profiles; edit them or review repairs from [`check --fix`](./check.md#apply-repairs-with---fix).
+`create local` copies examples into missing `.envmng.local` files. `set local` generates `.env` from those profile files. Later changes to examples do not automatically update existing profiles; edit them, review repairs from [`check --fix`](./check.md#apply-repairs-with---fix) for new keys, and use [`prune`](./cli.md#prune) for keys the examples dropped.
 
 Apps load **only generated `.env`**, not the named profiles. `.envmng` records the last generated profile; editing it does not regenerate files or select a file for the library loader.
 
@@ -57,6 +57,7 @@ Below that root, any directory with `.env.example` becomes a consumer. Discovery
 | Consumer `.envmng.<name>`        | **No**: may contain secrets |
 | Any generated `.env`             | **No**                      |
 | Root `.envmng`                   | **No**                      |
+| `.envmng.<name>.bak` (`prune`)   | **No**: copies of profiles  |
 
 `init` and `create` add managed ignore rules to an **existing** root `.gitignore` (`.env`, `.envmng`, `.envmng.*` at every level). They do not create the file or untrack committed files. Review changes before committing; rotate any credential that was exposed.
 

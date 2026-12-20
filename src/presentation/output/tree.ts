@@ -19,6 +19,7 @@ const CODE_LABEL: Record<CheckIssueCode, string> = {
   invalid_type: "value does not match @type",
   deprecated_key: "deprecated, still referenced",
   invalid_schema: "invalid schema",
+  unused_in_profile: "in no .env.example, unused in profile",
 };
 
 const COLLAPSE_AFTER = 8;
