@@ -908,3 +908,36 @@ test("the schema reference shows real inspect and check output", (t) => {
     "docs/schema.md shows the current deprecation warning",
   );
 });
+
+test("schema text cannot send control sequences to the terminal", (t) => {
+  const root = fixture(t);
+  const esc = "\u001b";
+  writeFileSync(
+    join(root, ".env.example"),
+    [
+      `# Desc ${esc}]8;;https://evil.test${esc}\\link${esc}]8;;${esc}\\ ${esc}[2J`,
+      `# @type=enum(a${esc}[31m, b) @example="x${esc}[2J" @docs(https://example.test/${esc}[1m)`,
+      `# @deprecated="use ${esc}]52;c;Zm9v${esc}\\"`,
+      "KEY=",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(join(root, ".envmng.local"), "KEY=c\n");
+  mkdirSync(join(root, "apps/api"), { recursive: true });
+  writeFileSync(join(root, "apps/api/.env.example"), "KEY=\n");
+  writeFileSync(join(root, "apps/api/.envmng.local"), "KEY={{KEY}}\n");
+
+  const inspected = run(root, "inspect", "KEY");
+  assert.match(inspected, /Desc \\u001b\]8;;https:\/\/evil\.test/);
+  const checked = spawnSync(process.execPath, [cli, "check", "local", "-v"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 10_000,
+    env: { ...process.env, NO_COLOR: "1" },
+  });
+  assert.equal(checked.status, 1, checked.stdout + checked.stderr);
+  assert.match(checked.stdout, /must be one of a\\u001b\[31m, b/);
+  for (const output of [inspected, checked.stdout, checked.stderr])
+    // eslint-disable-next-line no-control-regex -- the test looks for control characters
+    assert.doesNotMatch(output, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+});

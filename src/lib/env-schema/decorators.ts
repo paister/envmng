@@ -52,10 +52,28 @@ const coerce = (text: string): DecoratorValue => {
   return text;
 };
 
+/** Deepest nesting of arrays and calls inside one value, such as `[[1]]` (depth 2). */
+export const MAX_DEPTH = 32;
+
+/** `name=` at the cursor (sticky), the start of a named option. */
+const OPTION = /([A-Za-z][A-Za-z0-9_]*)[ \t]*=(?!=)/y;
+
 /** Cursor-based reader over one line of decorator text. */
 class Reader {
   index = 0;
+  depth = 0;
   constructor(readonly text: string) {}
+
+  /** Read a nested array or call; deep nesting is an error instead of a stack overflow. */
+  nested<T>(read: () => T): T {
+    if (this.depth >= MAX_DEPTH) this.fail(`values are nested more than ${MAX_DEPTH} levels deep`);
+    this.depth++;
+    try {
+      return read();
+    } finally {
+      this.depth--;
+    }
+  }
 
   get done() {
     return this.index >= this.text.length;
@@ -115,14 +133,14 @@ class Reader {
   value(context: "top" | "args" | "array"): DecoratorValue {
     const char = this.peek();
     if (char === '"' || char === "'" || char === "`") return this.quoted();
-    if (char === "[") return this.array();
+    if (char === "[") return this.nested(() => this.array());
     if (NAME_START.test(char)) {
       // A name directly followed by "(" is a function call.
       let end = this.index;
       while (NAME_CHAR.test(this.text[end] ?? "")) end++;
       if (this.text[end] === "(") {
         const name = this.name();
-        return this.call(name);
+        return this.nested(() => this.call(name));
       }
     }
     const stops = context === "top" ? " \t" : context === "args" ? ",)" : ",]";
@@ -161,7 +179,8 @@ class Reader {
     }
     for (;;) {
       this.skipSpace();
-      const option = /^([A-Za-z][A-Za-z0-9_]*)[ \t]*=(?!=)/.exec(this.text.slice(this.index));
+      OPTION.lastIndex = this.index;
+      const option = OPTION.exec(this.text);
       if (option) {
         this.index += option[0].length;
         this.skipSpace();

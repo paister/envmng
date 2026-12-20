@@ -4,6 +4,7 @@
  */
 export {
   isDecoratorComment,
+  MAX_DEPTH,
   parseDecoratorLine,
   type DecoratorLine,
   type DecoratorCall,

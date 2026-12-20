@@ -1,5 +1,6 @@
 import { parseEnvSchema, type EnvSchema, type SchemaType } from "../core/schema.ts";
 import { decodeEnvValue, parseEnvFile } from "../core/parse.ts";
+import { printable } from "../core/printable.ts";
 import { collectPlaceholders, renderTemplate } from "../core/render.ts";
 import type { CheckIssue, ProfileSnapshot } from "./analysis.ts";
 
@@ -8,7 +9,8 @@ class SchemaProblem extends Error {}
 
 type Validator = (value: string, type: SchemaType) => string | null;
 
-const option = (type: SchemaType, name: string): unknown => type.options[name];
+const option = (type: SchemaType, name: string): unknown =>
+  Object.hasOwn(type.options, name) ? type.options[name] : undefined;
 
 const numberOption = (type: SchemaType, name: string): number | undefined => {
   const value = option(type, name);
@@ -149,7 +151,7 @@ export type SchemaTarget = {
 
 /**
  * Validate values against schema decorators.
- * Messages name keys and rules only, never values.
+ * Messages name keys and rules only, never values, and contain no control characters.
  */
 export const analyzeSchema = ({
   schema,
@@ -234,7 +236,12 @@ export const analyzeSchema = ({
       });
     }
   }
-  return issues;
+  // Messages quote schema text (type names, options, deprecation notes); keep it printable.
+  return issues.map((issue) => ({
+    ...issue,
+    message: printable(issue.message),
+    ...(issue.refs ? { refs: issue.refs.map(printable) } : {}),
+  }));
 };
 
 const decodeAll = (text: string) => {

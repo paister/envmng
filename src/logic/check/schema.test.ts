@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { printable } from "../core/printable.ts";
 import { parseEnvSchema } from "../core/schema.ts";
 import { decodeEnvValue, parseEnvFile } from "../core/parse.ts";
 import { analyzeProfile } from "./analysis.ts";
@@ -232,5 +233,34 @@ describe("one finding per empty required value", () => {
       ".envmng.local:empty_value:HOST",
       "web/.envmng.local:required_empty:T",
     ]);
+  });
+});
+
+describe("findings with control characters in the schema", () => {
+  it("never contain raw control characters", () => {
+    const esc = "\u001b";
+    const issues = check(
+      [
+        `# @type=prot${esc}[2J`,
+        "A=",
+        `# @type=string(startsWith="sk${esc}[31m")`,
+        "B=",
+        `# @type=enum(x${esc}[0m)`,
+        "C=",
+        `# @deprecated="use ${esc}]52;c;Zm9v${esc}\\\\"`,
+        "D=",
+        "",
+      ].join("\n"),
+      "A=1\nB=nope\nC=y\nD=1\n",
+      ["D"],
+    );
+    expect(issues.map((issue) => issue.code)).toEqual([
+      "invalid_schema",
+      "invalid_type",
+      "invalid_type",
+      "deprecated_key",
+    ]);
+    for (const issue of issues)
+      for (const text of [issue.message, ...(issue.refs ?? [])]) expect(printable(text)).toBe(text);
   });
 });

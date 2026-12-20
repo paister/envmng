@@ -55,6 +55,16 @@ A decorator is `{ name, value, bare }`:
 - Unquoted: `true` and `false` become booleans, decimal numbers such as `-1.5` become numbers, anything else stays a string.
 - `name(…)`: a function call. Arguments are separated by commas. `key=value` arguments go to `options`, others to `args`. Unquoted arguments may contain spaces and symbols and end at `,` or `)`. Calls can nest: `array(enum(a, b))`.
 - `[a, b]`: an array.
+- Arrays and calls nest at most `MAX_DEPTH` (32) levels deep. Deeper nesting is reported as an error instead of exhausting the stack.
+
+## Untrusted input
+
+The reader is meant for files from any repository, including ones you have not reviewed:
+
+- It never evaluates anything: function calls such as `varlock(…)` are only recorded.
+- It never throws on file content. Deep nesting is limited by `MAX_DEPTH`, and the time to read a line grows linearly with its length.
+- Option names start with a letter, so a key such as `__proto__` cannot become an option and change an object's prototype. Options are own properties of a plain object.
+- It returns text exactly as written, control characters included. Escape it before printing it to a terminal; envmng does this with `printable` in `src/logic/core/printable.ts`.
 
 ## Differences from @env-spec/parser
 
@@ -68,8 +78,8 @@ For valid files both produce the same decorators, values and descriptions. `pari
 
 ## Tests
 
-| File                 | Covers                                                                                             |
-| -------------------- | -------------------------------------------------------------------------------------------------- |
-| `decorators.test.ts` | Every value form, escapes, calls, arrays, trailing comments and each error message with its column |
-| `file.test.ts`       | Block attachment, header, descriptions, detached decorators, multi-line values, CRLF, duplicates   |
-| `parity.test.ts`     | Same result as `@env-spec/parser` for the envmng examples and a fixture with every decorator form  |
+| File                 | Covers                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `decorators.test.ts` | Every value form, escapes, calls, arrays, trailing comments, each error message with its column, and hostile input (deep nesting, prototype keys, long lines) |
+| `file.test.ts`       | Block attachment, header, descriptions, detached decorators, multi-line values, CRLF, duplicates                                                              |
+| `parity.test.ts`     | Same result as `@env-spec/parser` for the envmng examples and a fixture with every decorator form                                                             |

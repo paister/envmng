@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { isDecoratorComment, parseDecoratorLine } from "./decorators.ts";
+import { isDecoratorComment, MAX_DEPTH, parseDecoratorLine } from "./decorators.ts";
 
 const ok = (text: string) => {
   const result = parseDecoratorLine(text);
@@ -134,5 +134,41 @@ describe("isDecoratorComment", () => {
     expect(isDecoratorComment("  @required")).toBe(true);
     expect(isDecoratorComment(" note @required")).toBe(false);
     expect(isDecoratorComment("")).toBe(false);
+  });
+});
+
+describe("hostile input", () => {
+  const nested = (depth: number) => `@x=${"[".repeat(depth)}1${"]".repeat(depth)}`;
+
+  it(`reads arrays and calls nested ${MAX_DEPTH} levels deep`, () => {
+    expect(parseDecoratorLine(nested(MAX_DEPTH)).error).toBeNull();
+    expect(
+      parseDecoratorLine(`@x=${"f(".repeat(MAX_DEPTH)}1${")".repeat(MAX_DEPTH)}`).error,
+    ).toBeNull();
+  });
+
+  it("reports deeper nesting instead of overflowing the stack", () => {
+    const message = `values are nested more than ${MAX_DEPTH} levels deep`;
+    expect(parseDecoratorLine(nested(MAX_DEPTH + 1)).error).toEqual({
+      column: MAX_DEPTH + 4,
+      message,
+    });
+    expect(parseDecoratorLine(`@x=${"[".repeat(100_000)}`).error?.message).toBe(message);
+    expect(parseDecoratorLine(`@x=${"f(".repeat(100_000)}`).error?.message).toBe(message);
+  });
+
+  it("keeps option names as own properties and never changes the prototype", () => {
+    const [decorator] = ok("@type=number(constructor=1, toString=2, __proto__=3)");
+    const call = decorator!.value as { options: object; args: unknown[] };
+    expect(Object.getPrototypeOf(call.options)).toBe(Object.prototype);
+    expect(Object.keys(call.options)).toEqual(["constructor", "toString"]);
+    expect(call.args).toEqual(["__proto__=3"]);
+  });
+
+  it("reads a line with many options in linear time", () => {
+    const options = Array.from({ length: 20_000 }, (_, i) => `o${i}=${i}`).join(", ");
+    const started = performance.now();
+    expect(parseDecoratorLine(`@type=string(${options})`).error).toBeNull();
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

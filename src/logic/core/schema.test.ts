@@ -6,6 +6,7 @@ import {
   parseDecoratorText,
   parseEnvSchema,
 } from "./schema.ts";
+import { printable } from "./printable.ts";
 
 describe("parseEnvSchema", () => {
   it("reads item decorators, descriptions and header defaults", () => {
@@ -146,5 +147,37 @@ describe("parseDecoratorText", () => {
     expect(decoratorKind("optional")).toBe(decoratorKind("required"));
     expect(decoratorKind("public")).toBe(decoratorKind("sensitive"));
     expect(decoratorKind("type")).toBe("type");
+  });
+});
+
+describe("schema text with control characters", () => {
+  it("escapes them in every field that is printed", () => {
+    const esc = "\u001b";
+    const schema = parseEnvSchema(
+      [
+        `# Desc ${esc}]8;;https://evil.test${esc}\\\\link`,
+        `# @example="a${esc}[2J" @docs("x${esc}[31m", https://example.test)`,
+        `# @docs=https://example.test/${esc}[1m @deprecated="use ${esc}[31mB"`,
+        `# @type=enum(a${esc}[0m, b)`,
+        "KEY=",
+        "",
+      ].join("\n"),
+    );
+    const item = schema.items.get("KEY")!;
+    const printed = [
+      item.description,
+      item.example,
+      ...item.docs,
+      String(item.deprecated),
+      describeType(item.type!),
+    ];
+    for (const text of printed) expect(printable(text!)).toBe(text);
+    expect(item.example).toBe("a\\u001b[2J");
+    expect(item.type!.args[0]).toBe(`a${esc}[0m`);
+  });
+
+  it("escapes them in error messages", () => {
+    const schema = parseEnvSchema(`# @type=string(minLength=5 \u001b[2J\nKEY=\n`);
+    expect(printable(schema.errors.join(""))).toBe(schema.errors.join(""));
   });
 });

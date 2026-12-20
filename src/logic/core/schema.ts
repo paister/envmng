@@ -4,6 +4,7 @@ import {
   type Decorator,
   type DecoratorValue,
 } from "../../lib/env-schema/index.ts";
+import { printable } from "./printable.ts";
 
 /** A `@type` decorator: a data type name plus its options, as written in the schema. */
 export type SchemaType = {
@@ -45,7 +46,7 @@ export const describeType = ({ name, options, args }: SchemaType): string => {
     ...args.map(String),
     ...Object.entries(options).map(([key, value]) => `${key}=${String(value)}`),
   ];
-  return parts.length ? `${name}(${parts.join(", ")})` : name;
+  return printable(parts.length ? `${name}(${parts.join(", ")})` : name);
 };
 
 const NO_DEFAULTS = { required: false, sensitive: false };
@@ -62,6 +63,9 @@ const text = (decorator: Decorator | undefined): string | null => {
   return typeof value === "string" || typeof value === "number" ? String(value) : null;
 };
 
+/** Display text from the schema file, safe to print (see `printable`). */
+const shown = (value: string | null) => (value === null ? null : printable(value));
+
 const typeOf = (decorator: Decorator | undefined): SchemaType | null => {
   if (!decorator) return null;
   const call = isCall(decorator.value);
@@ -75,8 +79,8 @@ const docsOf = (decorators: Decorator[]): string[] =>
     .filter((decorator) => decorator.name === "docs" || decorator.name === "docsUrl")
     .flatMap((decorator) => {
       const call = isCall(decorator.value);
-      if (call && decorator.bare) return [call.args.map(String).join(" ")];
-      const value = text(decorator);
+      if (call && decorator.bare) return [printable(call.args.map(String).join(" "))];
+      const value = shown(text(decorator));
       return value ? [value] : [];
     });
 
@@ -92,13 +96,14 @@ const toItem = (
   const deprecated = find("deprecated");
   return {
     key,
-    description,
+    description: description.split("\n").map(printable).join("\n"),
     required: optional ? !flag(optional, true) : flag(find("required"), defaults.required),
     sensitive: isPublic ? !flag(isPublic, true) : flag(find("sensitive"), defaults.sensitive),
     type: typeOf(find("type")),
-    example: text(find("example")),
+    example: shown(text(find("example"))),
     docs: docsOf(decorators),
-    deprecated: !deprecated || deprecated.value === false ? null : (text(deprecated) ?? true),
+    deprecated:
+      !deprecated || deprecated.value === false ? null : (shown(text(deprecated)) ?? true),
     decorators: decorators.map((decorator) => decorator.name),
   };
 };
@@ -120,8 +125,8 @@ export const parseEnvSchema = (source: string | null): EnvSchema => {
   for (const { key, description, decorators } of file.items) {
     if (!items.has(key)) items.set(key, toItem(key, description, decorators, defaults));
   }
-  const errors = file.errors.map(
-    ({ line, column, message }) => `line ${line}, column ${column}: ${message}`,
+  const errors = file.errors.map(({ line, column, message }) =>
+    printable(`line ${line}, column ${column}: ${message}`),
   );
   return { items, defaults, errors };
 };

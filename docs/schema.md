@@ -392,3 +392,10 @@ Each of these produces an `invalid_schema` warning, and only the affected rules 
 | `# @required strict` | Text that is not a decorator. Use a separate `# comment` or a plain comment line. |
 | `# @type=prot` | Unknown type; the warning suggests the closest name. |
 | `# @type=string(matches="[")` | The regular expression is invalid. |
+
+## Security
+
+- **Values stay private.** Findings name the key, the file and the rule, never the value. `envmng schema` prints rules only.
+- **Schema text is escaped.** Descriptions, examples, links, deprecation messages, type options and error messages come from `.env.example`, which may come from someone else. envmng prints control characters in them as escapes such as `\u001b`, in text and JSON output, so a schema cannot clear the screen, change the terminal title, set the clipboard or forge links.
+- **Broken comments are contained.** The reader never evaluates anything, limits nesting to 32 levels and reports a broken comment as an `invalid_schema` warning, so a hostile schema cannot crash envmng.
+- **Review `matches` patterns like code.** A pattern runs on JavaScript's regular expression engine. Patterns with nested repetition, such as `^(a+)+$`, can take a very long time on long values. Review schema changes from others before running `check`, `set` or `watch` with real profiles, especially in CI.
