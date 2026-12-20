@@ -1,8 +1,14 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { collectUsedEnvKeys, extractEnvKeysFromSource } from "./scan-usage.ts";
+import {
+  collectUsedEnvKeys,
+  extractEnvKeysFromSource,
+  gitVisibleFiles,
+  listSourceFiles,
+} from "./scan-usage.ts";
 
 describe("extractEnvKeysFromSource", () => {
   it("finds process.env dot and bracket access", () => {
@@ -67,6 +73,61 @@ describe("source positions", () => {
       ["A", 2, 3],
       ["A", 2, 21],
       ["B", 3, 1],
+    ]);
+  });
+});
+
+describe("build output and ignored files", () => {
+  const write = (root: string, file: string, key: string) => {
+    mkdirSync(join(root, file, ".."), { recursive: true });
+    writeFileSync(join(root, file), `process.env.${key};\n`);
+  };
+  const app = () => {
+    const root = mkdtempSync(join(tmpdir(), "envmng-scan-"));
+    write(root, "src/index.ts", "APP_KEY");
+    write(root, ".mastra/output/index.mjs", "MASTRA_BUILD_SKIP_INSTALL");
+    write(root, ".svelte-kit/output/server.js", "SVELTE_KEY");
+    write(root, "generated/client.ts", "GENERATED_KEY");
+    write(root, "scripts/seed.ts", "SEED_KEY");
+    writeFileSync(join(root, ".gitignore"), "generated/\n");
+    return root;
+  };
+  const used = (root: string) => [...collectUsedEnvKeys(root).keys].sort();
+
+  it("skips known build and cache dirs such as .mastra outside Git", () => {
+    const root = app();
+    expect(gitVisibleFiles(root)).toBeNull();
+    expect(used(root)).toEqual(["APP_KEY", "GENERATED_KEY", "SEED_KEY"]);
+  });
+
+  it("skips untracked files that Git ignores, but keeps other untracked sources", () => {
+    const root = app();
+    const git = (...args: string[]) => {
+      const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+    };
+    git("init", "-q");
+    git("add", "src/index.ts", ".gitignore");
+    expect(used(root)).toEqual(["APP_KEY", "SEED_KEY"]);
+
+    // A consumer in a subdirectory sees the rules of the whole repository.
+    expect(listSourceFiles(join(root, "src"))).toEqual([join(root, "src", "index.ts")]);
+    writeFileSync(join(root, ".gitignore"), "generated/\nscripts/\n");
+    expect(used(root)).toEqual(["APP_KEY"]);
+  });
+
+  it("scans tracked files even when an ignore rule matches, except build dirs and tests", () => {
+    const root = app();
+    write(root, "dist/index.js", "DIST_KEY");
+    write(root, "tests/app.test.ts", "TEST_KEY");
+    spawnSync("git", ["init", "-q"], { cwd: root });
+    spawnSync("git", ["add", "-f", "."], { cwd: root });
+    expect(used(root)).toEqual(["APP_KEY", "GENERATED_KEY", "SEED_KEY"]);
+    expect([...collectUsedEnvKeys(root, { includeTests: true }).keys].sort()).toEqual([
+      "APP_KEY",
+      "GENERATED_KEY",
+      "SEED_KEY",
+      "TEST_KEY",
     ]);
   });
 });

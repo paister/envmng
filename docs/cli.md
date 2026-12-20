@@ -297,7 +297,7 @@ Checks one profile or all profiles found at root and in consumers. Source compar
 | `--strict`        | Fail on warnings as well as errors.                                                                                                                  |
 | `--verbose`, `-v` | Expand collapsed lists, empty-value references, and missing-declaration hints.                                                                       |
 | `--no-source`     | Skip source/example comparison and source-driven repairs.                                                                                            |
-| `--ignore KEY`    | Exclude a key from source/example comparison and its repairs only; repeatable. Does not suppress profile findings.                                   |
+| `--ignore KEY`    | Exclude a key, or a prefix such as `MASTRA_*`, from source/example comparison and its repairs only; repeatable. Adds to the keys in [`.envmngignore`](./check.md#ignore-keys-that-only-libraries-read). Does not suppress profile findings. |
 | `--include-tests` | Include test directories and test/spec files in source scanning.                                                                                     |
 | `--unused`        | Opt in to `declared_unused` warnings (example keys with no static source hit). Off by default — noisy for shared packages and dynamic access.        |
 | `--fix`           | Apply one catalogue/drift repair pass, then re-analyze changed files. Can overwrite assignments in other consumer profiles, even with a named check. |

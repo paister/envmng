@@ -149,7 +149,23 @@ Supply real values by editing private profiles or using [`add`](./cli.md#add), w
 
 The scanner recursively reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, and `.cts` files under each consumer. It detects `process.env.KEY`, `process.env["KEY"]`, and the equivalent `import.meta.env` forms. `MODE`, `DEV`, `PROD`, `SSR`, and `BASE_URL` are ignored for `import.meta.env` only.
 
+Inside a Git repository, the scanner reads only files that Git tracks or would track: untracked files that `.gitignore`, `.git/info/exclude` or your global excludes ignore are skipped. Build output that tools write into the app, such as `.mastra/`, therefore stays out of the scan as long as it is ignored. A tracked file is scanned even if an ignore pattern matches it. Git submodules are not scanned.
+
+Dependency, build and cache directories are always skipped, in a Git repository and outside one: `node_modules`, `dist`, `build`, `out`, `coverage`, `storybook-static`, `.git`, `.angular`, `.astro`, `.cache`, `.docusaurus`, `.expo`, `.mastra`, `.netlify`, `.next`, `.nitro`, `.nuxt`, `.output`, `.parcel-cache`, `.serverless`, `.svelte-kit`, `.turbo`, `.vercel`, `.vinxi`, `.vite` and `.wrangler`.
+
 Tests are excluded by default: `tests/`, `test/`, `__tests__/`, `e2e/`, `spec/`, `__mocks__/`, and test/spec JS/TS filenames. Dependency/build exclusions remain even when tests are included.
+
+### Ignore keys that only libraries read
+
+Some keys appear in your sources but are not part of your app's configuration, for example `DEBUG` or keys of a framework that are read in code you copied or generated. List them in a `.envmngignore` file at the workspace root and commit it, so `check` neither reports them as `used_missing` nor adds them with `--fix`:
+
+```text
+# Read by libraries, not configured by us
+DEBUG
+MASTRA_*
+```
+
+Each line is one key, or a prefix ending in `*`. Blank lines and lines starting with `#` are skipped; any other line makes `check` fail with its line number. `--ignore KEY` adds keys for one run. Both only affect the source comparison, never profile findings.
 
 This is a text/regex scan, not runtime or dependency analysis:
 
