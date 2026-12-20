@@ -36,11 +36,10 @@ const SPACE = /[ \t]/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
 class LineError extends Error {
-  constructor(
-    readonly index: number,
-    message: string,
-  ) {
+  readonly index: number;
+  constructor(index: number, message: string) {
     super(message);
+    this.index = index;
   }
 }
 
@@ -62,7 +61,10 @@ const OPTION = /([A-Za-z][A-Za-z0-9_]*)[ \t]*=(?!=)/y;
 class Reader {
   index = 0;
   depth = 0;
-  constructor(readonly text: string) {}
+  readonly text: string;
+  constructor(text: string) {
+    this.text = text;
+  }
 
   /** Read a nested array or call; deep nesting is an error instead of a stack overflow. */
   nested<T>(read: () => T): T {
