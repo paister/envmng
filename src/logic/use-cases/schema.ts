@@ -92,7 +92,7 @@ export const suggestSchema = ({ root, profiles: selected, write }: SchemaOptions
   if (!targets.length)
     throw new Error("No .env.example found. Create one before suggesting a schema.");
   for (const { file, schema } of targets)
-    if (schema.error) throw new Error(`${file}: ${schema.error}. Fix it first.`);
+    if (schema.errors.length) throw new Error(`${file}: ${schema.errors[0]}. Fix it first.`);
 
   const results = targets.map((target) => ({
     target,
@@ -132,7 +132,7 @@ export const suggestSchema = ({ root, profiles: selected, write }: SchemaOptions
 const placed = (text: string, suggestions: SchemaSuggestion[]) => {
   const check = parseEnvSchema(text);
   return (
-    !check.error &&
+    !check.errors.length &&
     suggestions.every(({ key, decorators }) =>
       decorators.every((decorator) =>
         check.items.get(key)?.decorators.includes(decorator.slice(1).split("=")[0]!),

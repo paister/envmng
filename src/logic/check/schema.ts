@@ -82,8 +82,54 @@ const validators: Record<string, Validator> = {
   },
 };
 
-/** Data types that envmng validates; other `@type` names are accepted without checks. */
+const validatorFor = (name: string): Validator | undefined =>
+  Object.hasOwn(validators, name) ? validators[name] : undefined;
+
+/** Data types that envmng validates. */
 export const SUPPORTED_TYPES: readonly string[] = Object.keys(validators);
+
+/** varlock data types that envmng accepts without checking them. */
+export const UNCHECKED_TYPES: readonly string[] = [
+  "domain",
+  "ip",
+  "semver",
+  "isoDate",
+  "timeZone",
+  "uuid",
+  "md5",
+  "simpleObject",
+  "duration",
+  "array",
+  "record",
+];
+
+const distance = (a: string, b: string) => {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let previous = row[0]!;
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const current = row[j]!;
+      row[j] = Math.min(row[j]! + 1, row[j - 1]! + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
+      previous = current;
+    }
+  }
+  return row[b.length]!;
+};
+
+/** Closest known type name for a typo, or null when nothing is close. */
+export const suggestType = (name: string): string | null => {
+  let best: string | null = null;
+  let bestDistance = 3;
+  for (const known of [...SUPPORTED_TYPES, ...UNCHECKED_TYPES]) {
+    const d = distance(name.toLowerCase(), known.toLowerCase());
+    if (d < bestDistance) {
+      best = known;
+      bestDistance = d;
+    }
+  }
+  return best;
+};
 
 export type SchemaTarget = {
   schema: EnvSchema;
@@ -115,13 +161,13 @@ export const analyzeSchema = ({
   skip,
 }: SchemaTarget): CheckIssue[] => {
   const issues: CheckIssue[] = [];
-  if (schema.error) {
+  for (const error of schema.errors) {
     issues.push({
       severity: "warning",
       code: "invalid_schema",
-      message: `${schemaFile}: ${schema.error}; schema validation skipped`,
+      message: `${schemaFile}: ${error}; those decorators are skipped`,
       file: schemaFile,
-      refs: [schema.error],
+      refs: [error],
     });
   }
   for (const item of [...schema.items.values()].sort((a, b) => (a.key < b.key ? -1 : 1))) {
@@ -137,6 +183,19 @@ export const analyzeSchema = ({
         ...(item.deprecated === true ? {} : { refs: [item.deprecated] }),
       });
     }
+    const typeName = item.type?.name;
+    if (typeName && !validatorFor(typeName) && !UNCHECKED_TYPES.includes(typeName)) {
+      const hint = suggestType(typeName);
+      const reason = `unknown @type ${typeName}${hint ? `; did you mean ${hint}?` : ""}`;
+      issues.push({
+        severity: "warning",
+        code: "invalid_schema",
+        message: `${schemaFile}: ${reason} (${key}); type check skipped`,
+        file: schemaFile,
+        key,
+        refs: [reason],
+      });
+    }
     if (values === null || skip?.has(key)) continue;
     const value = values.get(key) ?? "";
     if (value === "") {
@@ -150,7 +209,7 @@ export const analyzeSchema = ({
         });
       continue;
     }
-    const validate = item.type ? validators[item.type.name] : undefined;
+    const validate = item.type ? validatorFor(item.type.name) : undefined;
     if (!item.type || !validate) continue;
     try {
       const reason = validate(value, item.type);
@@ -202,11 +261,21 @@ export const renderConsumerValues = (
   return { values, unresolved };
 };
 
+export type ProfileSchemaReport = {
+  issues: CheckIssue[];
+  /**
+   * `template file + "\n" + central key` pairs whose empty central value a schema finding
+   * already reports, so `empty_value` can leave them out.
+   */
+  coveredEmpty: Set<string>;
+};
+
 /**
  * Schema findings for one profile: central values against the root example, and each
- * consumer's rendered values against that consumer's example.
+ * consumer's rendered values against that consumer's example. A required central key
+ * that is empty is reported once at the root, not again in every app that uses it.
  */
-export const analyzeProfileSchema = (snap: ProfileSnapshot): CheckIssue[] => {
+export const analyzeProfileSchema = (snap: ProfileSnapshot): ProfileSchemaReport => {
   const central = snap.centralText === null ? null : parseEnvFile(snap.centralText);
   const referenced = new Set(
     snap.apps.flatMap(({ templateText }) => collectPlaceholders(templateText ?? "")),
@@ -219,6 +288,10 @@ export const analyzeProfileSchema = (snap: ProfileSnapshot): CheckIssue[] => {
     inUse: referenced,
     usage: "still referenced by templates",
   });
+  const rootMissing = new Set(
+    issues.filter((issue) => issue.code === "required_empty").map((issue) => issue.key!),
+  );
+  const coveredEmpty = new Set<string>();
   for (const app of snap.apps) {
     if (app.exampleText === null) continue;
     const templateFile = `${app.relPath}/${snap.profileFile}`;
@@ -226,19 +299,31 @@ export const analyzeProfileSchema = (snap: ProfileSnapshot): CheckIssue[] => {
       central === null || app.templateText === null
         ? null
         : renderConsumerValues(app.templateText, central);
-    issues.push(
-      ...analyzeSchema({
-        schema: parseEnvSchema(app.exampleText),
-        schemaFile: `${app.relPath}/.env.example`,
-        valuesFile: templateFile,
-        values: rendered?.values ?? null,
-        inUse: new Set(
-          [...(rendered?.values ?? [])].filter(([, value]) => value !== "").map(([key]) => key),
-        ),
-        usage: `still set in ${templateFile}`,
-        skip: rendered?.unresolved,
-      }),
+    const sources = new Map(
+      [...parseEnvFile(app.templateText ?? "")].map(([key, raw]) => [
+        key,
+        collectPlaceholders(raw),
+      ]),
     );
+    // App keys built from a required central key that is empty are reported at the root.
+    const skip = new Set(rendered?.unresolved);
+    for (const [key, refs] of sources) if (refs.some((ref) => rootMissing.has(ref))) skip.add(key);
+    const appIssues = analyzeSchema({
+      schema: parseEnvSchema(app.exampleText),
+      schemaFile: `${app.relPath}/.env.example`,
+      valuesFile: templateFile,
+      values: rendered?.values ?? null,
+      inUse: new Set(
+        [...(rendered?.values ?? [])].filter(([, value]) => value !== "").map(([key]) => key),
+      ),
+      usage: `still set in ${templateFile}`,
+      skip,
+    });
+    for (const issue of appIssues)
+      if (issue.code === "required_empty")
+        for (const ref of sources.get(issue.key!) ?? [])
+          coveredEmpty.add(`${templateFile}\n${ref}`);
+    issues.push(...appIssues);
   }
-  return issues;
+  return { issues, coveredEmpty };
 };

@@ -765,8 +765,11 @@ test("schema suggests decorators for the root and apps and writes them only on r
 
   executeCli(root, ["schema", "-p", "missing"], 1);
   const before = readFileSync(join(root, ".env.example"), "utf8");
-  writeFileSync(join(root, "apps/api/.env.example"), 'A="unterminated\n');
-  executeCli(root, ["schema", "--write"], 1);
+  writeFileSync(join(root, "apps/api/.env.example"), "# @type=\nA=\n");
+  assert.match(
+    executeCli(root, ["schema", "--write"], 1).stderr,
+    /apps\/api\/\.env\.example: line 1, column 9: missing value for @type/,
+  );
   assert.equal(readFileSync(join(root, ".env.example"), "utf8"), before);
 });
 
@@ -824,4 +827,39 @@ test("add --schema declares a rule, checks the value first and never overwrites 
   rmSync(example);
   executeCli(root, ["add", "local", "--key", "Y", "--value", "1", "--schema", "@required"], 1);
   assert.equal(existsSync(example), false);
+});
+
+test("check warns about unknown types and detached decorators but keeps the other rules", (t) => {
+  const root = fixture(t);
+  writeFileSync(
+    join(root, ".env.example"),
+    "# @type=prot\nPORT=\n# @required\n\nTOKEN=\n# @type=url\nURL=\n",
+  );
+  writeFileSync(join(root, ".envmng.local"), "PORT=3000\nTOKEN=\nURL=private-not-a-url\n");
+  const result = executeCli(root, ["check", "local", "--no-source", "--json"], 1);
+  assert.doesNotMatch(result.stdout, /private-not-a-url/);
+  assert.deepEqual(
+    JSON.parse(result.stdout).reports[0].issues.map((issue) => [
+      issue.severity,
+      issue.code,
+      issue.message,
+    ]),
+    [
+      [
+        "warning",
+        "invalid_schema",
+        ".env.example: line 3, column 1: decorators are not attached to a key; remove the blank line or divider below them; those decorators are skipped",
+      ],
+      [
+        "warning",
+        "invalid_schema",
+        ".env.example: unknown @type prot; did you mean port? (PORT); type check skipped",
+      ],
+      [
+        "error",
+        "invalid_type",
+        "URL in .envmng.local is not a valid url: must be an absolute URL with a scheme, such as https://",
+      ],
+    ],
+  );
 });

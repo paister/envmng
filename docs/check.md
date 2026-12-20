@@ -34,7 +34,7 @@ Errors always fail; warnings fail only in strict mode.
 | `drift_app_key`          | Warning | Add the missing consumer example assignment to its profile template. Repairs copy the example value.                                                                                       |
 | `missing_root_example`   | Warning | Restore a root catalogue with empty/safe samples. Central drift cannot be checked; creation requires this file.                                                                            |
 | `deprecated_key`         | Warning | A root key marked `@deprecated` is still referenced by a consumer template, or an app key marked `@deprecated` is still set in its template. Move to the replacement named in the message. |
-| `invalid_schema`         | Warning | Decorators in a root or consumer `.env.example` cannot be read (syntax error) or applied (for example an invalid `matches` pattern). The affected checks are skipped; fix the schema. |
+| `invalid_schema`         | Warning | A decorator comment in a root or consumer `.env.example` cannot be read (the message gives line and column), is separated from its key by a blank line or divider, names an unknown `@type` (with a suggestion such as "did you mean port?"), or cannot be applied (for example an invalid `matches` pattern). Only the affected rules are skipped; fix the schema. |
 | `declared_unused`        | Warning | **Opt-in** (`--unused`). Check dynamic access, shared packages, and external configuration before removing a declaration; detection is not proof that a key is unused.                     |
 
 Drift compares key presence, not values, and ignores extra profile keys. Empty-value warnings cover referenced central keys only—not every central value or literal consumer assignment. See the [CLI reference](./cli.md#check) for expanded diagnostic output and source-only exclusions.
@@ -117,7 +117,11 @@ Supported types and options:
 | `port` | `min`, `max` | Integers from 0 to 65535 |
 | `enum` | members as arguments | Exactly one of the listed members |
 
-Values are decoded the way dotenv loads them, so quotes and inline comments are removed before validation. Other decorators and types from varlock, such as `@type=uuid`, `@import` or function values like `varlock(…)`, are accepted without effect, so an existing varlock schema still loads. `inspect` marks such types as not checked.
+Values are decoded the way dotenv loads them, so quotes and inline comments are removed before validation. Other decorators from varlock, such as `@import`, and function values like `varlock(…)` are accepted without effect, so an existing varlock schema still loads. The varlock types `domain`, `ip`, `semver`, `isoDate`, `timeZone`, `uuid`, `md5`, `simpleObject`, `duration`, `array` and `record` are accepted but not checked; `inspect` marks them as not checked. Any other type name is probably a typo and produces an `invalid_schema` warning.
+
+envmng reads decorators with its own [reader](https://github.com/paister/envmng/tree/main/src/lib/env-spec), which follows the `@env-spec` syntax and is tested against the reference parser. It only reads comments, so an unusual value elsewhere in the file does not switch off the schema, and a broken decorator comment only skips its own rules. Keep decorators directly above their key: a blank line or divider in between detaches them and produces a warning.
+
+An empty required value is reported once. A required central key that is empty yields `required_empty` at the root, not again for app keys built from it, and replaces the `empty_value` warning. When only an app rule requires a value, the app's `required_empty` replaces `empty_value` for that template.
 
 Schema findings appear in `check`. `set`, `watch` and `run` evaluate them too: `set --strict` and `run --strict` refuse to proceed on any finding, `watch` blocks on errors, and a plain `set` or `run` prints them as warnings. `run` checks root rules, and with `--app` also the rules of that app only.
 

@@ -1,4 +1,9 @@
-import { parseEnvSpecDotEnvFile } from "@env-spec/parser";
+import {
+  parseDecoratorLine,
+  parseEnvSpecFile,
+  type EnvSpecDecorator,
+  type EnvSpecValue,
+} from "../../lib/env-spec/index.ts";
 
 /** A `@type` decorator: a data type name plus its options, as written in the schema. */
 export type SchemaType = {
@@ -27,8 +32,11 @@ export type EnvSchema = {
   items: Map<string, SchemaItem>;
   /** Header defaults from `@defaultRequired` and `@defaultSensitive`. */
   defaults: { required: boolean; sensitive: boolean };
-  /** Syntax problem that prevented reading decorators; never contains file contents. */
-  error: string | null;
+  /**
+   * Decorator comments that could not be read or attached, as `line N, column M: message`.
+   * Other decorators still apply. Messages quote no file contents.
+   */
+  errors: string[];
 };
 
 /** Compact label such as `string(startsWith=sk_)` or `enum(dev, prod)`. */
@@ -40,98 +48,82 @@ export const describeType = ({ name, options, args }: SchemaType): string => {
   return parts.length ? `${name}(${parts.join(", ")})` : name;
 };
 
-type Decorator = { name: string; simplifiedValue: unknown; value?: unknown };
-
 const NO_DEFAULTS = { required: false, sensitive: false };
-const EMPTY: EnvSchema = { items: new Map(), defaults: NO_DEFAULTS, error: null };
 
-const flag = (decorator: Decorator | undefined, fallback: boolean): boolean => {
-  if (!decorator) return fallback;
-  const value = decorator.simplifiedValue;
-  return typeof value === "boolean" ? value : fallback;
+const isCall = (value: EnvSpecValue) =>
+  typeof value === "object" && !Array.isArray(value) ? value : null;
+
+/** Literal flag value; anything else (such as `forEnv(prod)`) keeps the fallback. */
+const flag = (decorator: EnvSpecDecorator | undefined, fallback: boolean): boolean =>
+  typeof decorator?.value === "boolean" ? decorator.value : fallback;
+
+const text = (decorator: EnvSpecDecorator | undefined): string | null => {
+  const value = decorator?.value;
+  return typeof value === "string" || typeof value === "number" ? String(value) : null;
 };
 
-const text = (decorator: Decorator | undefined): string | null => {
-  const value = decorator?.simplifiedValue;
-  return value === undefined || value === null || typeof value === "boolean" ? null : String(value);
-};
-
-const typeOf = (decorator: Decorator | undefined): SchemaType | null => {
-  if (!decorator?.value) return null;
-  const value = decorator.value as { name?: unknown; simplifiedArgs?: unknown };
-  if (typeof value.name === "string" && "simplifiedArgs" in value) {
-    const args = value.simplifiedArgs;
-    return Array.isArray(args)
-      ? { name: value.name, options: {}, args }
-      : { name: value.name, options: (args ?? {}) as Record<string, unknown>, args: [] };
-  }
+const typeOf = (decorator: EnvSpecDecorator | undefined): SchemaType | null => {
+  if (!decorator) return null;
+  const call = isCall(decorator.value);
+  if (call) return { name: call.name, options: call.options, args: call.args };
   const name = text(decorator);
   return name ? { name, options: {}, args: [] } : null;
 };
 
-const docsOf = (decorators: Decorator[]): string[] =>
+const docsOf = (decorators: EnvSpecDecorator[]): string[] =>
   decorators
     .filter((decorator) => decorator.name === "docs" || decorator.name === "docsUrl")
     .flatMap((decorator) => {
-      const args = (decorator.value as { simplifiedValues?: unknown } | undefined)
-        ?.simplifiedValues;
-      if (Array.isArray(args)) return [args.map(String).join(" ")];
+      const call = isCall(decorator.value);
+      if (call && decorator.bare) return [call.args.map(String).join(" ")];
       const value = text(decorator);
       return value ? [value] : [];
     });
 
+const toItem = (
+  key: string,
+  description: string,
+  decorators: EnvSpecDecorator[],
+  defaults: EnvSchema["defaults"],
+): SchemaItem => {
+  const find = (name: string) => decorators.find((decorator) => decorator.name === name);
+  const optional = find("optional");
+  const isPublic = find("public");
+  const deprecated = find("deprecated");
+  return {
+    key,
+    description,
+    required: optional ? !flag(optional, true) : flag(find("required"), defaults.required),
+    sensitive: isPublic ? !flag(isPublic, true) : flag(find("sensitive"), defaults.sensitive),
+    type: typeOf(find("type")),
+    example: text(find("example")),
+    docs: docsOf(decorators),
+    deprecated: !deprecated || deprecated.value === false ? null : (text(deprecated) ?? true),
+    decorators: decorators.map((decorator) => decorator.name),
+  };
+};
+
 /**
- * Read `@env-spec` decorators from a schema file (envmng uses the root `.env.example`).
+ * Read `@env-spec` decorators from a schema file (a root or consumer `.env.example`).
  * Only decorator comments are interpreted; assignment values are left to `parseEnvFile`.
- * Unknown decorators and data types are kept or ignored so varlock schemas still load.
+ * Unknown decorators are kept by name so varlock schemas still load.
  */
 export const parseEnvSchema = (source: string | null): EnvSchema => {
-  if (source === null) return EMPTY;
-  let file;
-  try {
-    file = parseEnvSpecDotEnvFile(source);
-  } catch (error) {
-    const start = (error as { location?: { start?: { line?: number; column?: number } } }).location
-      ?.start;
-    const where = start?.line ? ` at line ${start.line}, column ${start.column ?? 1}` : "";
-    return {
-      items: new Map(),
-      defaults: NO_DEFAULTS,
-      error: `cannot read @env-spec decorators${where}`,
-    };
-  }
-  const root = file.decoratorsObject as Record<string, Decorator>;
-  const defaultRequired = flag(root.defaultRequired, false);
-  const defaultSensitive = flag(root.defaultSensitive, false);
-  const items = new Map<string, SchemaItem>();
-  for (const item of file.configItems) {
-    if (items.has(item.key)) continue;
-    const decorators = item.decoratorsArray as Decorator[];
-    const find = (name: string) => decorators.find((decorator) => decorator.name === name);
-    const optional = find("optional");
-    const isPublic = find("public");
-    const deprecated = find("deprecated");
-    items.set(item.key, {
-      key: item.key,
-      description: item.description,
-      required: optional ? !flag(optional, true) : flag(find("required"), defaultRequired),
-      sensitive: isPublic ? !flag(isPublic, true) : flag(find("sensitive"), defaultSensitive),
-      type: typeOf(find("type")),
-      example: text(find("example")),
-      docs: docsOf(decorators),
-      deprecated: !deprecated
-        ? null
-        : deprecated.simplifiedValue === false
-          ? null
-          : (text(deprecated) ?? true),
-      decorators: decorators.map((decorator) => decorator.name),
-    });
-  }
-  return {
-    items,
-    defaults: { required: defaultRequired, sensitive: defaultSensitive },
-    error: null,
+  if (source === null) return { items: new Map(), defaults: NO_DEFAULTS, errors: [] };
+  const file = parseEnvSpecFile(source);
+  const header = (name: string) => file.header.find((decorator) => decorator.name === name);
+  const defaults = {
+    required: flag(header("defaultRequired"), false),
+    sensitive: flag(header("defaultSensitive"), false),
   };
+  const items = new Map<string, SchemaItem>();
+  for (const { key, description, decorators } of file.items) {
+    if (!items.has(key)) items.set(key, toItem(key, description, decorators, defaults));
+  }
+  const errors = file.errors.map(
+    ({ line, column, message }) => `line ${line}, column ${column}: ${message}`,
+  );
+  return { items, defaults, errors };
 };
 
 const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
@@ -174,22 +166,12 @@ export const decoratorKind = (name: string) => RULE_KIND[name] ?? name;
  * Parse decorators written on their own, such as `@required @type=url`, for one key.
  * Throws when the text is not a list of valid decorators.
  */
-export const parseDecoratorText = (text: string): SchemaItem => {
-  const trimmed = text.trim();
+export const parseDecoratorText = (input: string): SchemaItem => {
+  const trimmed = input.trim();
   const usage = `Schema must list decorators such as "@required @type=url"`;
   if (!trimmed.startsWith("@") || /[\r\n]/.test(trimmed)) throw new Error(usage);
-  let item;
-  try {
-    item = parseEnvSpecDotEnvFile(`# ${trimmed}\nKEY=\n`).configItems[0];
-  } catch {
-    throw new Error(`${usage}: cannot parse the decorators`);
-  }
-  const decorators = (item?.decoratorsArray ?? []) as (Decorator & {
-    strayText?: string;
-    hasInvalidName?: boolean;
-  })[];
-  const invalid = decorators.find((decorator) => decorator.hasInvalidName || decorator.strayText);
-  if (!decorators.length || item?.description || invalid)
-    throw new Error(`${usage}${invalid ? `: check @${invalid.name}` : ""}`);
-  return parseEnvSchema(`# ${trimmed}\nKEY=\n`).items.get("KEY")!;
+  const parsed = parseDecoratorLine(trimmed);
+  if (parsed.error)
+    throw new Error(`${usage}: column ${parsed.error.column}: ${parsed.error.message}`);
+  return toItem("KEY", "", parsed.decorators, NO_DEFAULTS);
 };

@@ -166,9 +166,6 @@ importers:
 
   .:
     dependencies:
-      '@env-spec/parser':
-        specifier: ~0.6.4
-        version: 0.6.4
       dotenv:
         specifier: ^16.6.1
         version: 16.6.1
@@ -176,6 +173,9 @@ importers:
         specifier: ^18.2.0
         version: 18.2.0
     devDependencies:
+      '@env-spec/parser':
+        specifier: ~0.6.4
+        version: 0.6.4
       '@types/node':
         specifier: ^25.0.2
         version: 25.9.9

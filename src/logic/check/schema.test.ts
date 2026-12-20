@@ -55,6 +55,8 @@ describe("analyzeSchema", () => {
   it.each([
     ["@type=string(startsWith=sk_)", "pk_private", 'must start with "sk_"'],
     ["@type=string(minLength=20)", "short-private", "at least 20 characters"],
+    ["@type=string(maxLength=3)", "too-long-private", "at most 3 characters"],
+    ["@type=string(endsWith=.test)", "private.example", 'must end with ".test"'],
     ["@type=string(matches=^[0-9]+$)", "abc", "must match"],
     ["@type=number", "12abc", "must be a number"],
     ["@type=number(isInt=true)", "1.5", "must be an integer"],
@@ -87,7 +89,11 @@ describe("analyzeSchema", () => {
   });
 
   it("reports schema problems as warnings and keeps checking", () => {
-    expect(codes(check('A="unterminated\n', "A=x\n"))).toEqual(["invalid_schema:"]);
+    const [broken] = check("# @type=\nA=\n", "A=x\n");
+    expect(broken).toMatchObject({ code: "invalid_schema", severity: "warning" });
+    expect(broken!.message).toBe(
+      ".env.example: line 1, column 9: missing value for @type; those decorators are skipped",
+    );
     const issues = check('# @type=string(matches="[")\nA=\n# @type=port\nB=\n', "A=x\nB=x\n");
     expect(codes(issues)).toEqual(["invalid_schema:A", "invalid_type:B"]);
   });
@@ -144,14 +150,14 @@ describe("analyzeProfileSchema for consumers", () => {
       },
     ],
   });
-  const found = (issues: ReturnType<typeof analyzeProfileSchema>) =>
+  const found = (issues: ReturnType<typeof analyzeProfileSchema>["issues"]) =>
     issues.map((i) => `${i.file}:${i.code}:${i.key ?? ""}`);
 
   it("checks rendered and app-only values against the consumer schema", () => {
-    expect(analyzeProfileSchema(snap("HOST_URL=https://{{HOST_IP}}/api\nFORMAT=json\n"))).toEqual(
-      [],
-    );
-    const issues = analyzeProfileSchema(
+    expect(
+      analyzeProfileSchema(snap("HOST_URL=https://{{HOST_IP}}/api\nFORMAT=json\n")).issues,
+    ).toEqual([]);
+    const { issues } = analyzeProfileSchema(
       snap("HOST_URL={{HOST_IP}}/api\nFORMAT=yaml\nOLD_FORMAT=x\n"),
     );
     expect(found(issues)).toEqual([
@@ -163,14 +169,68 @@ describe("analyzeProfileSchema for consumers", () => {
   });
 
   it("requires rendered values and leaves unresolved placeholders to other findings", () => {
-    expect(found(analyzeProfileSchema(snap("FORMAT=json\n")))).toEqual([
+    expect(found(analyzeProfileSchema(snap("FORMAT=json\n")).issues)).toEqual([
       "apps/api/.envmng.local:required_empty:HOST_URL",
     ]);
-    expect(found(analyzeProfileSchema(snap("HOST_URL=https://{{MISSING}}\n")))).toEqual([]);
+    expect(found(analyzeProfileSchema(snap("HOST_URL=https://{{MISSING}}\n")).issues)).toEqual([]);
   });
 
   it("skips consumer values without a template or central profile", () => {
-    expect(analyzeProfileSchema(snap(null))).toEqual([]);
-    expect(analyzeProfileSchema(snap("FORMAT=yaml\n", null))).toEqual([]);
+    expect(analyzeProfileSchema(snap(null)).issues).toEqual([]);
+    expect(analyzeProfileSchema(snap("FORMAT=yaml\n", null)).issues).toEqual([]);
+  });
+});
+
+describe("unknown types", () => {
+  it("warns about unknown names with a suggestion and accepts varlock types", () => {
+    const issues = check(
+      "# @type=prot\nA=\n# @type=uuid\nB=\n# @type=toString\nC=\n",
+      "A=1\nB=x\nC=x\n",
+    );
+    expect(issues.map((i) => i.message)).toEqual([
+      ".env.example: unknown @type prot; did you mean port? (A); type check skipped",
+      ".env.example: unknown @type toString; did you mean string? (C); type check skipped",
+    ]);
+    expect(issues.every((i) => i.code === "invalid_schema" && i.severity === "warning")).toBe(true);
+  });
+
+  it("warns even without values", () => {
+    expect(codes(check("# @type=emial\nA=\n", null))).toEqual(["invalid_schema:A"]);
+  });
+});
+
+describe("one finding per empty required value", () => {
+  const profile = (
+    rootExampleText: string,
+    exampleText: string,
+    centralText = "TOKEN=\nHOST=\n",
+  ) => ({
+    name: "local",
+    profileFile: ".envmng.local",
+    rootExampleText,
+    centralText,
+    apps: [{ relPath: "web", exampleText, templateText: exampleText }],
+  });
+
+  it("reports a required central key at the root, not again in apps built from it", () => {
+    const report = analyzeProfile(
+      profile(
+        "# @required\nTOKEN=\n",
+        "# @required\nAUTH=Bearer {{TOKEN}}\n# @required\nT={{TOKEN}}\n",
+      ),
+    );
+    expect(report.issues.map((i) => `${i.file}:${i.code}:${i.key}`)).toEqual([
+      ".envmng.local:required_empty:TOKEN",
+    ]);
+  });
+
+  it("replaces empty_value with the app finding when only the app requires the value", () => {
+    const report = analyzeProfile(
+      profile("TOKEN=\nHOST=\n", "# @required\nT={{TOKEN}}\nH={{HOST}}\n"),
+    );
+    expect(report.issues.map((i) => `${i.file}:${i.code}:${i.key}`)).toEqual([
+      ".envmng.local:empty_value:HOST",
+      "web/.envmng.local:required_empty:T",
+    ]);
   });
 });

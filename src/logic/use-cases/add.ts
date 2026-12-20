@@ -82,7 +82,8 @@ const planSchema = (root: string, key: string, value: string, schema: string) =>
   if (!exists(path)) throw new Error("--schema needs a root .env.example. Create it first.");
   const example = readText(path);
   const current = parseEnvSchema(example);
-  if (current.error) throw new Error(`.env.example: ${current.error}. Fix it first.`);
+  if (current.errors.length)
+    throw new Error(`.env.example: ${current.errors[0]}. Fix it first. No files changed.`);
   const existing = new Set((current.items.get(key)?.decorators ?? []).map(decoratorKind));
   const clash = rule.decorators.find((decorator) => existing.has(decoratorKind(decorator)));
   if (clash)

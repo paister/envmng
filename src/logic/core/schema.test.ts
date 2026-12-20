@@ -22,7 +22,7 @@ describe("parseEnvSchema", () => {
         "PLAIN=",
       ].join("\n"),
     );
-    expect(schema.error).toBeNull();
+    expect(schema.errors).toEqual([]);
     expect(schema.items.get("STRIPE_KEY")).toEqual({
       key: "STRIPE_KEY",
       description: "Stripe secret key",
@@ -51,23 +51,42 @@ describe("parseEnvSchema", () => {
     expect(schema.items.get("C")?.type).toEqual({ name: "port", options: {}, args: [] });
   });
 
+  it("reads documentation links in every form", () => {
+    const schema = parseEnvSchema(
+      '# @docs(https://a.test) @docs("Guide", https://b.test) @docsUrl=https://c.test\nA=\n',
+    );
+    expect(schema.items.get("A")?.docs).toEqual([
+      "https://a.test",
+      "Guide https://b.test",
+      "https://c.test",
+    ]);
+  });
+
   it("keeps the first declaration and tolerates unknown decorators", () => {
     const schema = parseEnvSchema("# @required @custom(x)\nA=\n# @optional\nA=\n");
     expect(schema.items.get("A")?.required).toBe(true);
   });
 
-  it("reports syntax errors by position without file contents", () => {
-    const schema = parseEnvSchema('A="private-unterminated\nB=1\n');
-    expect(schema.items.size).toBe(0);
-    expect(schema.error).toMatch(/^cannot read @env-spec decorators at line \d+, column \d+$/);
-    expect(schema.error).not.toContain("private");
+  it("reports a broken decorator line by position and keeps the other rules", () => {
+    const schema = parseEnvSchema(
+      '# @type=string(startsWith="private-prefix\nA=private-value\n# @required\nB=\n',
+    );
+    expect(schema.errors).toEqual(['line 1, column 27: unterminated " string']);
+    expect(schema.items.get("A")?.decorators).toEqual([]);
+    expect(schema.items.get("B")?.required).toBe(true);
+  });
+
+  it("is not disturbed by values that other parsers reject", () => {
+    const schema = parseEnvSchema('# @required\nA=un"balanced\n# @type=url\nB=\n');
+    expect(schema.errors).toEqual([]);
+    expect(schema.items.get("B")?.type?.name).toBe("url");
   });
 
   it("treats a missing file as an empty schema", () => {
     expect(parseEnvSchema(null)).toEqual({
       items: new Map(),
       defaults: { required: false, sensitive: false },
-      error: null,
+      errors: [],
     });
   });
 });

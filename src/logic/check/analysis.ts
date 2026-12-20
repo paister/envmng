@@ -172,12 +172,17 @@ export const analyzeProfile = (snap: ProfileSnapshot): CheckReport => {
     });
   }
 
-  const schemaIssues = analyzeProfileSchema(snap);
+  const schema = analyzeProfileSchema(snap);
   const requiredEmpty = new Set(
-    schemaIssues
+    schema.issues
       .filter((i) => i.code === "required_empty" && i.file === profileFile)
       .map((i) => i.key),
   );
+  for (const [key, refs] of emptyRefs) {
+    const open = refs.filter((ref) => !schema.coveredEmpty.has(`${ref}\n${key}`));
+    if (open.length) emptyRefs.set(key, open);
+    else emptyRefs.delete(key);
+  }
 
   for (const key of [...emptyRefs.keys()].sort()) {
     if (requiredEmpty.has(key)) continue;
@@ -193,7 +198,7 @@ export const analyzeProfile = (snap: ProfileSnapshot): CheckReport => {
       refs,
     });
   }
-  issues.push(...schemaIssues);
+  issues.push(...schema.issues);
   const errorCount = issues.filter((i) => i.severity === "error").length;
   const warningCount = issues.filter((i) => i.severity === "warning").length;
   return { name, issues, errorCount, warningCount };
