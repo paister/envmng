@@ -19,10 +19,14 @@ export type SchemaItem = {
   docs: string[];
   /** `true` for a bare `@deprecated`, a message for `@deprecated="…"`, otherwise null. */
   deprecated: string | true | null;
+  /** Names of the decorators written for this key, in order. */
+  decorators: string[];
 };
 
 export type EnvSchema = {
   items: Map<string, SchemaItem>;
+  /** Header defaults from `@defaultRequired` and `@defaultSensitive`. */
+  defaults: { required: boolean; sensitive: boolean };
   /** Syntax problem that prevented reading decorators; never contains file contents. */
   error: string | null;
 };
@@ -38,7 +42,8 @@ export const describeType = ({ name, options, args }: SchemaType): string => {
 
 type Decorator = { name: string; simplifiedValue: unknown; value?: unknown };
 
-const EMPTY: EnvSchema = { items: new Map(), error: null };
+const NO_DEFAULTS = { required: false, sensitive: false };
+const EMPTY: EnvSchema = { items: new Map(), defaults: NO_DEFAULTS, error: null };
 
 const flag = (decorator: Decorator | undefined, fallback: boolean): boolean => {
   if (!decorator) return fallback;
@@ -89,7 +94,11 @@ export const parseEnvSchema = (source: string | null): EnvSchema => {
     const start = (error as { location?: { start?: { line?: number; column?: number } } }).location
       ?.start;
     const where = start?.line ? ` at line ${start.line}, column ${start.column ?? 1}` : "";
-    return { items: new Map(), error: `cannot read @env-spec decorators${where}` };
+    return {
+      items: new Map(),
+      defaults: NO_DEFAULTS,
+      error: `cannot read @env-spec decorators${where}`,
+    };
   }
   const root = file.decoratorsObject as Record<string, Decorator>;
   const defaultRequired = flag(root.defaultRequired, false);
@@ -115,7 +124,39 @@ export const parseEnvSchema = (source: string | null): EnvSchema => {
         : deprecated.simplifiedValue === false
           ? null
           : (text(deprecated) ?? true),
+      decorators: decorators.map((decorator) => decorator.name),
     });
   }
-  return { items, error: null };
+  return {
+    items,
+    defaults: { required: defaultRequired, sensitive: defaultSensitive },
+    error: null,
+  };
+};
+
+const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
+
+/**
+ * Insert one decorator comment line directly above the first assignment of each key.
+ * Keeps every other line, including existing comments, and the file's line endings.
+ */
+export const insertDecorators = (
+  source: string,
+  additions: ReadonlyMap<string, readonly string[]>,
+): string => {
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const lines = source.split(/\r?\n/);
+  const pending = new Map(additions);
+  const out: string[] = [];
+  for (const line of lines) {
+    const key = ASSIGNMENT.exec(line)?.[1];
+    const decorators = key === undefined ? undefined : pending.get(key);
+    if (key !== undefined && decorators?.length) {
+      const indent = /^\s*/.exec(line)![0];
+      out.push(`${indent}# ${decorators.join(" ")}`);
+      pending.delete(key);
+    }
+    out.push(line);
+  }
+  return out.join(eol);
 };

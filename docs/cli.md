@@ -18,7 +18,8 @@ Every command supports `--help` / `-h`. The CLI uses the nearest ancestor contai
 | Which profile name should my script use? | `envmng current` |
 | How can I preview and confirm a profile interactively? | `envmng switch` |
 | How can I keep generated files in sync while editing? | `envmng watch local` |
-| What's wrong with my profiles or declarations? | `envmng check` |
+| What's wrong with my profiles, declarations or schema rules? | `envmng check` |
+| How do I start a schema from the values I already have? | `envmng schema` |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
 | Where does a central variable reach my code? | `envmng inspect DATABASE_URL` |
@@ -187,6 +188,25 @@ Rows include root example keys, central profile keys and placeholders in consume
 - By app, ✓ means at least one named template references the central key. A dot (·) means no such reference was found. This view does not scan source code.
 - With `--profiles`, ✓ means set, ○ means empty and × means absent from that central profile. A missing central file also yields ×. Use `check` to diagnose missing files.
 
+## schema
+
+```bash
+pnpm exec envmng schema
+pnpm exec envmng schema -p local -p staging --write
+```
+
+Suggests [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators) for keys in the root `.env.example`, learned from central profile values. By default it reads every root `.envmng.<name>`; `--profile` (`-p`, repeatable) selects profiles.
+
+| Rule | Suggested when |
+| --- | --- |
+| `@required` | Every selected profile sets a non-empty value. `@optional` instead when the header sets `@defaultRequired` and a value is empty. |
+| `@sensitive` | The name contains `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PRIVATE`, `CREDENTIAL` or `API_KEY`, ends in `_KEY`, or a value is a URL with a password. `@public` instead when the header sets `@defaultSensitive`. |
+| `@type` | Every non-empty value fits the type, checked in this order: `boolean` (`true`/`false`), `port` (name contains `PORT`, integer up to 65535), `number`, `url` (contains `://`), `email`. |
+
+A key keeps every decorator kind it already has, so running the command again adds nothing new. Enums, string rules and `@deprecated` are left to you. The output lists keys and rules but never values.
+
+Without `--write`, the command only prints the suggestions. With `--write`, it adds one comment line directly above each key and keeps existing comments and line endings. It refuses to write when the root example has syntax errors or a suggestion would not attach to its key. Review the change before committing: suggestions reflect today's values, not the intended contract. Add `--json` for `file`, `profiles`, `suggestions` (key and decorators) and `written`.
+
 ## JSON output
 
 Append `--json` to any command below for one JSON document on stdout. Reports omit assignment values and source text. Invalid arguments and operational errors go to stderr. Check the exit status separately.
@@ -198,6 +218,7 @@ Append `--json` to any command below for one JSON document on stdout. Reports om
 | `status` | `profile`, `pending`, and `files` with path, existence flag and planned action |
 | `diff` | `from`, `to`, and `files` with optional notes and per-key changes (+, - or ~). Incompatible with `--show-values`. |
 | `inspect` | `key`, `found`, `profiles`, `schema`, `links`, `sources` and `impact`. `schema` is null without a root example entry; otherwise it has `description`, `required`, `sensitive`, `type`, `typeChecked`, `example`, `docs` and `deprecated`. |
+| `schema` | `file`, `profiles`, `suggestions` with key and decorators, and `written` |
 | `matrix` | `mode`, `columns` and `rows`. Each row has a key and cells in column order. Cells are `referenced` or `none` for apps and `set`, `empty` or `missing` for profiles. |
 
 ```bash

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { describeType, parseEnvSchema } from "./schema.ts";
+import { describeType, insertDecorators, parseEnvSchema } from "./schema.ts";
 
 describe("parseEnvSchema", () => {
   it("reads item decorators, descriptions and header defaults", () => {
@@ -26,6 +26,7 @@ describe("parseEnvSchema", () => {
       example: null,
       docs: ["https://example.test/keys"],
       deprecated: null,
+      decorators: ["type", "docs"],
     });
     expect(schema.items.get("MODE")).toMatchObject({
       required: false,
@@ -57,7 +58,11 @@ describe("parseEnvSchema", () => {
   });
 
   it("treats a missing file as an empty schema", () => {
-    expect(parseEnvSchema(null)).toEqual({ items: new Map(), error: null });
+    expect(parseEnvSchema(null)).toEqual({
+      items: new Map(),
+      defaults: { required: false, sensitive: false },
+      error: null,
+    });
   });
 });
 
@@ -66,5 +71,32 @@ describe("describeType", () => {
     expect(describeType({ name: "url", options: {}, args: [] })).toBe("url");
     expect(describeType({ name: "enum", options: {}, args: ["a", "b"] })).toBe("enum(a, b)");
     expect(describeType({ name: "port", options: { min: 1024 }, args: [] })).toBe("port(min=1024)");
+  });
+});
+
+describe("insertDecorators", () => {
+  it("adds a line directly above the first assignment and keeps comments", () => {
+    const source = "# Database\n# @sensitive\nDB=\n\nexport PORT=\nPORT=\nOTHER=\n";
+    const next = insertDecorators(
+      source,
+      new Map([
+        ["DB", ["@required"]],
+        ["PORT", ["@type=port"]],
+      ]),
+    );
+    expect(next).toBe(
+      "# Database\n# @sensitive\n# @required\nDB=\n\n# @type=port\nexport PORT=\nPORT=\nOTHER=\n",
+    );
+    expect(parseEnvSchema(next).items.get("DB")).toMatchObject({
+      description: "Database",
+      required: true,
+      sensitive: true,
+    });
+  });
+
+  it("preserves CRLF line endings", () => {
+    expect(insertDecorators("A=\r\nB=\r\n", new Map([["B", ["@required"]]]))).toBe(
+      "A=\r\n# @required\r\nB=\r\n",
+    );
   });
 });

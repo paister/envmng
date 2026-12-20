@@ -660,8 +660,15 @@ test("the documented schema example passes, fails and prints as its README shows
 
   const broken = envmng(["check", "broken", "-v"], 1).stdout.trimEnd();
   const readme = text(join(example, "README.md"));
-  const documented = readme.match(/```text\n([\s\S]*?)\n```/)?.[1];
-  assert.equal(broken, documented, "examples/schema/README.md shows the current output");
+  const [suggested, documented] = [...readme.matchAll(/```text\n([\s\S]*?)\n```/g)].map(
+    (match) => match[1],
+  );
+  assert.equal(broken, documented, "examples/schema/README.md shows the current check output");
+  assert.equal(
+    envmng(["schema", "-p", "local"]).stdout.trimEnd(),
+    suggested,
+    "examples/schema/README.md shows the current schema suggestions",
+  );
   assert.doesNotMatch(broken, /localhost|verbose|maybe/);
   const report = JSON.parse(envmng(["check", "broken", "--json"], 1).stdout);
   assert.deepEqual(
@@ -680,4 +687,47 @@ test("the documented schema example passes, fails and prints as its README shows
   envmng(["set", "broken", "--strict", "--yes"], 1);
   assert.equal(readFileSync(join(root, "apps/api/.env"), "utf8"), before);
   assert.match(envmng(["set", "broken"]).stderr, /SESSION_SECRET is required but empty/);
+});
+
+test("schema suggests decorators from profile values and writes them only on request", (t) => {
+  const example = fileURLToPath(new URL("../examples/schema/", import.meta.url));
+  const root = fixture(t);
+  cpSync(example, root, { recursive: true });
+  const examplePath = join(root, ".env.example");
+  const plain = readFileSync(examplePath, "utf8")
+    .split(/\r?\n/)
+    .filter((line) => !line.startsWith("# @") && line !== "# ---")
+    .join("\n");
+  writeFileSync(examplePath, plain);
+
+  const preview = run(root, "schema", "--json");
+  assert.doesNotMatch(preview, /example-password|example-session-secret|localhost|verbose/);
+  const report = JSON.parse(preview);
+  assert.deepEqual(report.profiles, ["broken", "local"]);
+  assert.equal(report.written, false);
+  assert.equal(readFileSync(examplePath, "utf8"), plain);
+
+  const local = JSON.parse(run(root, "schema", "-p", "local", "--json")).suggestions;
+  assert.deepEqual(local, [
+    { key: "DATABASE_URL", decorators: ["@required", "@sensitive", "@type=url"] },
+    { key: "PORT", decorators: ["@required", "@type=port"] },
+    { key: "LOG_LEVEL", decorators: ["@required"] },
+    { key: "SESSION_SECRET", decorators: ["@required", "@sensitive"] },
+    { key: "ENABLE_METRICS", decorators: ["@required", "@type=boolean"] },
+  ]);
+
+  assert.match(run(root, "schema", "-p", "local", "--write"), /5 keys, 10 decorators added/);
+  const written = readFileSync(examplePath, "utf8");
+  assert.match(
+    written,
+    /# Connection string for the main database\n# @required @sensitive @type=url\nDATABASE_URL=/,
+  );
+  assert.match(run(root, "schema", "-p", "local"), /Nothing to suggest/);
+  run(root, "check", "local", "--strict");
+  executeCli(root, ["check", "broken"], 1);
+
+  executeCli(root, ["schema", "-p", "missing"], 1);
+  writeFileSync(examplePath, 'A="unterminated\n');
+  executeCli(root, ["schema", "--write"], 1);
+  assert.equal(readFileSync(examplePath, "utf8"), 'A="unterminated\n');
 });

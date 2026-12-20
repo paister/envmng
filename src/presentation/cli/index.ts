@@ -10,6 +10,7 @@ import { formatEnv } from "../commands/format.ts";
 import { initEnv } from "../commands/init.ts";
 import { removeEnvVar } from "../commands/remove.ts";
 import { showStatus, showDiff } from "../commands/inspect.ts";
+import { showSchemaSuggestions } from "../commands/schema.ts";
 import { runEnv } from "../commands/run.ts";
 import { showProfiles, switchProfile } from "../commands/profiles.ts";
 import { watchProfile } from "../commands/watch.ts";
@@ -126,6 +127,30 @@ export const runCli = async (
             })
             .option("json", jsonOption),
         (args) => showMatrix(root, !!args.profiles, !!args.json),
+      )
+      .command(
+        "schema",
+        "Suggest @env-spec decorators for the root .env.example from profile values",
+        (y) =>
+          y
+            .option("profile", {
+              alias: "p",
+              type: "string",
+              array: true,
+              describe: "Profile to learn from; repeatable (default: all central profiles)",
+            })
+            .option("write", {
+              type: "boolean",
+              describe: "Add the suggestions to the root .env.example",
+            })
+            .option("json", jsonOption),
+        (args) =>
+          showSchemaSuggestions({
+            root,
+            profiles: args.profile?.map(String),
+            write: !!args.write,
+            json: !!args.json,
+          }),
       )
       .command(
         "status",

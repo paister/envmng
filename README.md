@@ -75,7 +75,7 @@ PORT=
 DB_HOST=
 ```
 
-`set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. See [schema decorators](./docs/check.md#describe-keys-with-env-spec-decorators) for supported types and options, and the [schema example](./examples/schema/) for a complete workspace with a valid and a broken profile.
+Start from the values you already have: `npx envmng schema` suggests `@required`, `@sensitive` and type rules from your profiles, and `--write` adds them. `set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. See [schema decorators](./docs/check.md#describe-keys-with-env-spec-decorators) for supported types and options, and the [schema example](./examples/schema/) for a complete workspace with a valid and a broken profile.
 
 ## Preview or run a profile
 
@@ -95,6 +95,7 @@ Both commands leave generated files and the active profile untouched. With `--ap
 | How can I preview and confirm a profile interactively? | `envmng switch` |
 | How can I keep generated files in sync while editing? | `envmng watch local` |
 | What's wrong with my profiles, declarations or schema rules? | `envmng check` |
+| How do I start a schema from the values I already have? | `envmng schema` |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
 | Where does a central variable reach my code? | `envmng inspect DATABASE_URL` |
@@ -118,6 +119,7 @@ A passing `check` can still mean several apps depend on a key. Before renaming i
 | `run <name> -- <command>`       | Run with profile variables in memory, optionally per app |
 | `inspect <key>`                | Trace a central key through templates to source locations |
 | `matrix [--profiles]`          | List references by app or availability by profile       |
+| `schema [--write]`             | Suggest schema decorators from profile values           |
 | `status`                       | Check generated files against the active profile        |
 | `diff <from> <to>`             | Compare rendered profiles by key, with values hidden    |
 | `diff --active`                | Compare files on disk with the active profile           |

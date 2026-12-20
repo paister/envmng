@@ -13,6 +13,27 @@ A small workspace that shows how envmng validates values with [`@env-spec`](http
 
 Both profiles contain synthetic values so that the example works out of the box. In a real repository, keep `.envmng.<name>` files out of Git.
 
+## Start a schema from existing values
+
+Without a schema, `envmng schema` suggests decorators from the values in your profiles: `@required` when every profile sets the key, `@sensitive` for names such as `SECRET` or `TOKEN` and URLs with a password, and a `@type` when every value fits it. It prints rules only, never values. Review the suggestions, then add them with `--write`.
+
+```bash
+envmng schema -p local
+envmng schema -p local --write
+```
+
+This example already has a schema, so only the keys without a required rule remain:
+
+```text
+Schema suggestions for .env.example (profiles: local)
+  PORT            @required
+  LOG_LEVEL       @required
+  ENABLE_METRICS  @required
+3 keys, 3 decorators. Review them, then run envmng schema --write to add them.
+```
+
+Choose the profiles to learn from with `-p`. A value that is empty in one of them makes the key optional, and a type is suggested only when every value fits it. Enums, string rules and `@deprecated` are left to you.
+
 ## Try it
 
 Run these commands from this directory, using a global envmng or `npx envmng`:
