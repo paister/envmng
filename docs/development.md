@@ -45,6 +45,7 @@ See [Publishing](./publishing.md) for release metadata, verification, and npm pu
 | `src/index.ts` | Public library API |
 | `tests/cli.test.mjs` | Built CLI smoke tests |
 | `examples/schema/` | Documented schema workspace; a CLI test runs it and compares its README output and the schema embedded in `docs/check.md` |
+| `docs/schema.md` | Schema reference; `src/logic/check/schema-docs.test.ts` runs every example table against the validator, and a CLI test compares its `inspect` and `check` output |
 
 Libraries under `src/lib/` only import their own files, and production code never imports `@env-spec/parser`. Use cases can call infrastructure adapters. Adapters can use the pure logic modules. Keep terminal output in presentation and direct filesystem access in infrastructure. The architecture test checks these boundaries during the unit test run.
 

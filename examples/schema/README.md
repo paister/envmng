@@ -1,6 +1,6 @@
 # Schema example
 
-A small workspace that shows how envmng validates values with schema decorators (syntax compatible with [`@env-spec`](https://varlock.dev/env-spec/overview/)). The tests in [`tests/cli.test.mjs`](../../tests/cli.test.mjs) run every command below against these files, so the output shown here stays accurate.
+A small workspace that shows how envmng validates values with schema decorators (syntax compatible with [`@env-spec`](https://varlock.dev/env-spec/overview/)). The tests in [`tests/cli.test.mjs`](../../tests/cli.test.mjs) run every command below against these files, so the output shown here stays accurate. For every decorator, type and option on its own, with example values, see the [schema reference](../../docs/schema.md).
 
 | File | Purpose |
 | --- | --- |

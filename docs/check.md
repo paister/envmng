@@ -105,7 +105,7 @@ LOG_FORMAT=json
 | `@deprecated`, `@deprecated="message"` | `deprecated_key` while a consumer template still references the key. |
 | `@example`, `@docs(…)` | Shown by `inspect`. |
 
-Supported types and options:
+Supported types and options. The [schema reference](./schema.md) shows every decorator, type and option with example values and the result `check` reports for each:
 
 | Type | Options | Accepts |
 | --- | --- | --- |

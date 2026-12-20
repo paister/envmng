@@ -269,7 +269,7 @@ Prefer editing private profiles for secrets. Command-line values may appear in s
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--key KEY`       | Assignment key.                                                                                                                                                                |
 | `--value VALUE`   | Assignment value; `--value ''` sets an empty value.                                                                                                                            |
-| `--schema TEXT`   | [schema decorators](./check.md#describe-keys-with-schema-decorators) for the key, such as `"@required @type=url"`. Added as one comment line above the key in root `.env.example`. |
+| `--schema TEXT`   | [schema decorators](./schema.md) for the key, such as `"@required @type=url"`. Added as one comment line above the key in root `.env.example`. |
 | `--sync-profiles` | Opt in to copying the same value into other existing root profiles missing the key, potentially including production. Existing values stay unchanged; no profile is activated. |
 
 With `--schema`, `add` checks everything before changing a file: the text must be a list of decorators, root `.env.example` must exist and parse, the key must not already have a rule of the same kind (`@required`/`@optional`, `@sensitive`/`@public`, `@type`, …), and the value must satisfy the new rules. Otherwise it exits with code 1, names the rule without the value, and writes nothing. Existing rules are never overwritten; edit them in the file. To add root rules for many keys at once, use [`schema`](#schema).

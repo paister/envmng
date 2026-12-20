@@ -863,3 +863,48 @@ test("check warns about unknown types and detached decorators but keeps the othe
     ],
   );
 });
+
+test("the schema reference shows real inspect and check output", (t) => {
+  const reference = readFileSync(new URL("../docs/schema.md", import.meta.url), "utf8").replace(
+    /\r\n/g,
+    "\n",
+  );
+  const section = (heading) => {
+    const body = reference.split(`\n## ${heading}\n`)[1].split("\n## ")[0];
+    const block = (lang) => body.match(new RegExp("```" + lang + "\\n([\\s\\S]*?)```"))[1];
+    return { dotenv: block("dotenv"), text: block("text").trimEnd() };
+  };
+  const documentation = section("Documentation");
+  const deprecation = section("Deprecation");
+
+  const root = fixture(t);
+  writeFileSync(join(root, ".env.example"), documentation.dotenv + deprecation.dotenv);
+  writeFileSync(
+    join(root, ".envmng.local"),
+    "DATABASE_URL=postgres://synthetic@db.test/app\nDB_HOST=db.test\n",
+  );
+  mkdirSync(join(root, "apps/api"), { recursive: true });
+  writeFileSync(join(root, "apps/api/.env.example"), "DB_HOST=\n");
+  writeFileSync(join(root, "apps/api/.envmng.local"), "DB_HOST={{DB_HOST}}\n");
+  const envmng = (args) => {
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout;
+  };
+
+  assert.ok(
+    envmng(["inspect", "DATABASE_URL"]).startsWith(documentation.text + "\n"),
+    "docs/schema.md shows the current inspect output",
+  );
+  assert.equal(
+    envmng(["check", "local", "-v"]).trimEnd(),
+    deprecation.text,
+    "docs/schema.md shows the current deprecation warning",
+  );
+});
