@@ -160,3 +160,36 @@ export const insertDecorators = (
   }
   return out.join(eol);
 };
+
+/** Decorator names that configure the same rule, such as `@required` and `@optional`. */
+const RULE_KIND: Record<string, string> = {
+  required: "required",
+  optional: "required",
+  sensitive: "sensitive",
+  public: "sensitive",
+};
+export const decoratorKind = (name: string) => RULE_KIND[name] ?? name;
+
+/**
+ * Parse decorators written on their own, such as `@required @type=url`, for one key.
+ * Throws when the text is not a list of valid decorators.
+ */
+export const parseDecoratorText = (text: string): SchemaItem => {
+  const trimmed = text.trim();
+  const usage = `Schema must list decorators such as "@required @type=url"`;
+  if (!trimmed.startsWith("@") || /[\r\n]/.test(trimmed)) throw new Error(usage);
+  let item;
+  try {
+    item = parseEnvSpecDotEnvFile(`# ${trimmed}\nKEY=\n`).configItems[0];
+  } catch {
+    throw new Error(`${usage}: cannot parse the decorators`);
+  }
+  const decorators = (item?.decoratorsArray ?? []) as (Decorator & {
+    strayText?: string;
+    hasInvalidName?: boolean;
+  })[];
+  const invalid = decorators.find((decorator) => decorator.hasInvalidName || decorator.strayText);
+  if (!decorators.length || item?.description || invalid)
+    throw new Error(`${usage}${invalid ? `: check @${invalid.name}` : ""}`);
+  return parseEnvSchema(`# ${trimmed}\nKEY=\n`).items.get("KEY")!;
+};

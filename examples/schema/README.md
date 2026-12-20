@@ -43,6 +43,12 @@ apps/api/.env.example
 
 Choose the profiles to learn from with `-p`. A value that is empty in one of them makes the key optional, and a type is suggested only when every value fits it. Enums, string rules and `@deprecated` are left to you.
 
+To add a new key together with its rule, pass the decorators to `add`. The value is checked first, and nothing is written if it breaks the rule:
+
+```bash
+envmng add local --key API_TIMEOUT --value 30 --schema "@required @type=number(min=1)"
+```
+
 ## Try it
 
 Run these commands from this directory, using a global envmng or `npx envmng`:

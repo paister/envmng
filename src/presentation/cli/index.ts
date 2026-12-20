@@ -331,12 +331,20 @@ export const runCli = async (
               describe:
                 "Also copy the value to other root .envmng.{name} profiles that lack the key",
             })
+            .option("schema", {
+              type: "string",
+              describe: "@env-spec decorators for the key in root .env.example",
+            })
             .example("$0 add local --key NODE_ENV --value development", "Root catalogue + profile")
             .example(
               "$0 add local --key MY_KEY --value 'x' --sync-profiles",
               "Also sync other profiles",
             )
-            .example("$0 add", "Interactive: asks name, key, value"),
+            .example(
+              "$0 add local --key API_URL --value https://api.example.test --schema '@required @type=url'",
+              "Declare a rule and check the value against it",
+            )
+            .example("$0 add", "Interactive: asks name, key, value and schema"),
         async (args) => {
           const resolved = await resolveAddInput({
             root,
@@ -344,6 +352,7 @@ export const runCli = async (
             key: args.key === undefined ? undefined : String(args.key),
             value: args.value === undefined ? undefined : String(args.value),
             syncProfiles: Boolean(args["sync-profiles"]),
+            schema: args.schema === undefined ? undefined : String(args.schema),
           });
           await addEnvKey(resolved);
         },

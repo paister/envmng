@@ -256,6 +256,7 @@ Both commands are read-only and exit successfully even when differences are foun
 
 ```bash
 pnpm exec envmng add [name] --key KEY --value VALUE
+pnpm exec envmng add local --key API_URL --value https://api.example.test --schema "@required @type=url"
 ```
 
 Upserts the selected root profile assignment (creating the file if needed and removing duplicate assignments for that key). If root `.env.example` exists and lacks the key, it always receives `KEY=` with an empty value; existing example values stay unchanged. A missing root example is skipped, not created. Consumer templates are not updated.
@@ -268,9 +269,12 @@ Prefer editing private profiles for secrets. Command-line values may appear in s
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--key KEY`       | Assignment key.                                                                                                                                                                |
 | `--value VALUE`   | Assignment value; `--value ''` sets an empty value.                                                                                                                            |
+| `--schema TEXT`   | [`@env-spec` decorators](./check.md#describe-keys-with-env-spec-decorators) for the key, such as `"@required @type=url"`. Added as one comment line above the key in root `.env.example`. |
 | `--sync-profiles` | Opt in to copying the same value into other existing root profiles missing the key, potentially including production. Existing values stay unchanged; no profile is activated. |
 
-Missing name, key, or value is prompted interactively; supply all three without a TTY. Values use dotenv-compatible quoting; already-quoted input is preserved. Unquoted values that cannot round-trip on one assignment line are rejected (for example, literal `\n` combined with an actual newline).
+With `--schema`, `add` checks everything before changing a file: the text must be a list of decorators, root `.env.example` must exist and parse, the key must not already have a rule of the same kind (`@required`/`@optional`, `@sensitive`/`@public`, `@type`, …), and the value must satisfy the new rules. Otherwise it exits with code 1, names the rule without the value, and writes nothing. Existing rules are never overwritten; edit them in the file. To add root rules for many keys at once, use [`schema`](#schema).
+
+Missing name, key, or value is prompted interactively; supply all three without a TTY. The interactive mode also asks for an optional schema; Enter skips it. Values use dotenv-compatible quoting; already-quoted input is preserved. Unquoted values that cannot round-trip on one assignment line are rejected (for example, literal `\n` combined with an actual newline).
 
 ## remove
 

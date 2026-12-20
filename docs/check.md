@@ -73,7 +73,7 @@ ENABLE_METRICS=
 DB_HOST=
 ```
 
-To start from existing values, run [`envmng schema`](./cli.md#schema). It suggests `@required`, `@sensitive` and simple `@type` rules from your profiles, for the root and every app, and adds them with `--write`. The [example README](https://github.com/paister/envmng/tree/main/examples/schema#start-a-schema-from-existing-values) shows the output.
+To declare a new key together with its rule, use [`envmng add`](./cli.md#add) with `--schema "@required @type=url"`; the value is checked before anything is written. To start from existing values, run [`envmng schema`](./cli.md#schema). It suggests `@required`, `@sensitive` and simple `@type` rules from your profiles, for the root and every app, and adds them with `--write`. The [example README](https://github.com/paister/envmng/tree/main/examples/schema#start-a-schema-from-existing-values) shows the output.
 
 envmng validates the selected central profile against these decorators.
 

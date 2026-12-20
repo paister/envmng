@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { describeType, insertDecorators, parseEnvSchema } from "./schema.ts";
+import {
+  decoratorKind,
+  describeType,
+  insertDecorators,
+  parseDecoratorText,
+  parseEnvSchema,
+} from "./schema.ts";
 
 describe("parseEnvSchema", () => {
   it("reads item decorators, descriptions and header defaults", () => {
@@ -98,5 +104,28 @@ describe("insertDecorators", () => {
     expect(insertDecorators("A=\r\nB=\r\n", new Map([["B", ["@required"]]]))).toBe(
       "A=\r\n# @required\r\nB=\r\n",
     );
+  });
+});
+
+describe("parseDecoratorText", () => {
+  it("reads a decorator list for one key", () => {
+    expect(parseDecoratorText(" @required @type=enum(a, b) ")).toMatchObject({
+      required: true,
+      type: { name: "enum", args: ["a", "b"] },
+      decorators: ["required", "type"],
+    });
+  });
+
+  it.each(["", "required", "note @required", "@required stray", "@type=", "@bad!", "@a\nB=1"])(
+    "rejects %j",
+    (text) => {
+      expect(() => parseDecoratorText(text)).toThrow(/Schema must list decorators/);
+    },
+  );
+
+  it("groups counterpart decorators into one rule kind", () => {
+    expect(decoratorKind("optional")).toBe(decoratorKind("required"));
+    expect(decoratorKind("public")).toBe(decoratorKind("sensitive"));
+    expect(decoratorKind("type")).toBe("type");
   });
 });

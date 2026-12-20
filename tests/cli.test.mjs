@@ -769,3 +769,59 @@ test("schema suggests decorators for the root and apps and writes them only on r
   executeCli(root, ["schema", "--write"], 1);
   assert.equal(readFileSync(join(root, ".env.example"), "utf8"), before);
 });
+
+test("add --schema declares a rule, checks the value first and never overwrites rules", (t) => {
+  const root = fixture(t);
+  const example = join(root, ".env.example");
+  const profile = join(root, ".envmng.local");
+  writeFileSync(example, "# Existing\n# @type=port\nPORT=\n");
+  writeFileSync(profile, "PORT=3000\n");
+
+  run(
+    root,
+    "add",
+    "local",
+    "--key",
+    "API_URL",
+    "--value",
+    "https://api.example.test",
+    "--schema",
+    "@required @type=url",
+  );
+  assert.equal(
+    readFileSync(example, "utf8"),
+    "# Existing\n# @type=port\nPORT=\n\n# @required @type=url\nAPI_URL=\n",
+  );
+  assert.match(readFileSync(profile, "utf8"), /^API_URL=https:\/\/api\.example\.test$/m);
+  run(root, "check", "local", "--strict", "--no-source");
+
+  const snapshot = () => [readFileSync(example, "utf8"), readFileSync(profile, "utf8")];
+  const before = snapshot();
+  const invalid = executeCli(
+    root,
+    ["add", "local", "--key", "TOKEN", "--value", "private-token", "--schema", "@type=url"],
+    1,
+  );
+  assert.match(invalid.stderr, /TOKEN in --value is not a valid url/);
+  assert.match(invalid.stderr, /No files changed/);
+  assert.doesNotMatch(invalid.stdout + invalid.stderr, /private-token/);
+  executeCli(root, ["add", "local", "--key", "TOKEN", "--value", "", "--schema", "@required"], 1);
+  assert.match(
+    executeCli(
+      root,
+      ["add", "local", "--key", "PORT", "--value", "4000", "--schema", "@type=number"],
+      1,
+    ).stderr,
+    /PORT already has a @type rule/,
+  );
+  executeCli(root, ["add", "local", "--key", "X", "--value", "1", "--schema", "required"], 1);
+  assert.deepEqual(snapshot(), before);
+
+  run(root, "add", "local", "--key", "PORT", "--value", "4000", "--schema", "@required");
+  assert.match(readFileSync(example, "utf8"), /# @type=port\n# @required\nPORT=/);
+  assert.equal(JSON.parse(run(root, "inspect", "PORT", "--json")).schema.required, true);
+
+  rmSync(example);
+  executeCli(root, ["add", "local", "--key", "Y", "--value", "1", "--schema", "@required"], 1);
+  assert.equal(existsSync(example), false);
+});

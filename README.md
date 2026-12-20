@@ -75,7 +75,7 @@ PORT=
 DB_HOST=
 ```
 
-Start from the values you already have: `npx envmng schema` suggests `@required`, `@sensitive` and type rules for the root and every app from your profiles, and `--write` adds them. `set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. See [schema decorators](./docs/check.md#describe-keys-with-env-spec-decorators) for supported types and options, and the [schema example](./examples/schema/) for a complete workspace with a valid and a broken profile.
+Add a new key with its rule in one step: `npx envmng add local --key API_URL --value https://api.example.test --schema "@required @type=url"` checks the value before writing. Start from the values you already have: `npx envmng schema` suggests `@required`, `@sensitive` and type rules for the root and every app from your profiles, and `--write` adds them. `set --strict`, `run --strict` and `watch` refuse invalid values too, and `inspect` shows the description, type and documentation links. See [schema decorators](./docs/check.md#describe-keys-with-env-spec-decorators) for supported types and options, and the [schema example](./examples/schema/) for a complete workspace with a valid and a broken profile.
 
 ## Preview or run a profile
 
@@ -123,7 +123,7 @@ A passing `check` can still mean several apps depend on a key. Before renaming i
 | `status`                       | Check generated files against the active profile        |
 | `diff <from> <to>`             | Compare rendered profiles by key, with values hidden    |
 | `diff --active`                | Compare files on disk with the active profile           |
-| `add [name]` / `remove <name>` | Manage central values                                   |
+| `add [name]` / `remove <name>` | Manage central values, optionally with `--schema` rules |
 | `format`                       | Sort assignments within comment groups                  |
 | `delete <name>`                | Delete profile files                                    |
 
