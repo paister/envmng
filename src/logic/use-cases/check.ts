@@ -1,5 +1,6 @@
+import { IGNORE_FILE, keyFilter, parseIgnoreFile, type KeyFilter } from "../core/ignore.ts";
 import { collectUsedEnvKeys } from "../../infrastructure/workspace/scan-usage.ts";
-import { readText, writeText, exists } from "../../infrastructure/workspace/files.ts";
+import { readOptional, readText, writeText, exists } from "../../infrastructure/workspace/files.ts";
 import { openWorkspace } from "../../infrastructure/workspace/snapshot.ts";
 import { resolve } from "node:path";
 import {
@@ -27,7 +28,7 @@ export type CheckOptions = {
   verbose: boolean;
   /** Skip static source ↔ `.env.example` scan. */
   skipSource: boolean;
-  /** Keys excluded from the source ↔ example scan. */
+  /** Keys or `PREFIX*` patterns excluded from the source ↔ example scan, besides `.envmngignore`. */
   ignore: string[];
   /**
    * Auto-fix safe catalogue gaps:
@@ -54,7 +55,7 @@ export type CheckAllResult = {
 /** Source ↔ example issues for every consumer (profile-independent). */
 const collectSourceIssues = (
   apps: ReturnType<typeof openWorkspace>["apps"],
-  ignore: ReadonlySet<string>,
+  ignore: KeyFilter,
   includeTests: boolean,
   includeUnused: boolean,
 ): CheckIssue[] => {
@@ -122,7 +123,7 @@ const buildReports = (
   root: string,
   name: string | undefined,
   skipSource: boolean,
-  ignoreSet: ReadonlySet<string>,
+  ignoreSet: KeyFilter,
   includeTests: boolean,
   includeUnused: boolean,
 ): { reports: CheckReport[]; sourceIssues: CheckIssue[] } | null => {
@@ -206,6 +207,12 @@ export const applyCheckFixes = (root: string, reports: CheckReport[]): string[] 
  * Validate one profile, or every profile present on disk when `name` is omitted.
  * Always includes a static source ↔ `.env.example` scan (unless `--no-source`).
  */
+/** Patterns from the root `.envmngignore`, or none when the file does not exist. */
+const readIgnorePatterns = (root: string): string[] => {
+  const text = readOptional(resolve(root, IGNORE_FILE));
+  return text === null ? [] : parseIgnoreFile(text);
+};
+
 export const validateWorkspace = ({
   root,
   name,
@@ -216,7 +223,7 @@ export const validateWorkspace = ({
   includeTests,
   includeUnused = false,
 }: CheckOptions): CheckAllResult => {
-  const ignoreSet = new Set(ignore);
+  const ignoreSet = keyFilter([...ignore, ...readIgnorePatterns(root)]);
   const first = buildReports(root, name, skipSource, ignoreSet, includeTests, includeUnused);
   if (!first) return { reports: [], fixed: [], ok: false };
   let { reports } = first;

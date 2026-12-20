@@ -1,16 +1,33 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 
-/** Dirs skipped while walking app sources. */
+/**
+ * Dependency, build and cache dirs. Skipped in every scan, also when Git tracks them; outside
+ * a Git repository these are the only build outputs envmng knows to skip.
+ */
 export const SCAN_SKIP_DIRS = new Set([
   "node_modules",
   ".git",
+  ".angular",
+  ".astro",
+  ".cache",
+  ".docusaurus",
+  ".expo",
+  ".mastra",
+  ".netlify",
   ".next",
+  ".nitro",
   ".nuxt",
   ".output",
+  ".parcel-cache",
+  ".serverless",
+  ".svelte-kit",
   ".turbo",
   ".vercel",
   ".vinxi",
+  ".vite",
+  ".wrangler",
   "dist",
   "build",
   "out",
@@ -79,12 +96,26 @@ const shouldSkipDir = (name: string, includeTests: boolean): boolean => {
   return false;
 };
 
-/** Recursively list source file paths under `dir`. */
-export const listSourceFiles = (dir: string, options: ListSourceOptions = {}): string[] => {
-  const includeTests = Boolean(options.includeTests);
-  if (!existsSync(dir)) return [];
-  const out: string[] = [];
+const isSource = (name: string, includeTests: boolean) =>
+  SOURCE_EXTS.has(extname(name)) && (includeTests || !TEST_FILE_RE.test(name));
 
+/**
+ * Files under `dir` that Git tracks or would track: tracked files plus untracked files that
+ * no ignore rule (.gitignore, .git/info/exclude, global excludes) matches. Paths are relative
+ * to `dir`, with `/`. Null when `dir` is not inside a Git work tree or Git is not installed.
+ */
+export const gitVisibleFiles = (dir: string): string[] | null => {
+  const result = spawnSync(
+    "git",
+    ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "."],
+    { cwd: dir, encoding: "utf8", maxBuffer: 512 * 1024 * 1024, windowsHide: true },
+  );
+  if (result.error || result.status !== 0) return null;
+  return [...new Set(result.stdout.split("\0").filter(Boolean))];
+};
+
+const walkSourceFiles = (dir: string, includeTests: boolean): string[] => {
+  const out: string[] = [];
   const walk = (current: string) => {
     let entries;
     try {
@@ -100,32 +131,55 @@ export const listSourceFiles = (dir: string, options: ListSourceOptions = {}): s
         walk(full);
         continue;
       }
-      if (!entry.isFile()) continue;
-      if (!SOURCE_EXTS.has(extname(name))) continue;
-      if (!includeTests && TEST_FILE_RE.test(name)) continue;
-      out.push(full);
+      if (entry.isFile() && isSource(name, includeTests)) out.push(full);
     }
   };
+  walk(dir);
+  return out;
+};
 
-  // If `dir` itself is a file, include it.
+const isFile = (path: string) => {
   try {
-    if (statSync(dir).isFile()) {
-      if (SOURCE_EXTS.has(extname(dir))) return [dir];
-      return [];
-    }
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Recursively list source file paths under `dir`. Inside a Git repository, files that Git
+ * ignores are skipped, so build output such as `.mastra/` stays out of the scan. The skip
+ * lists apply in both cases.
+ */
+export const listSourceFiles = (dir: string, options: ListSourceOptions = {}): string[] => {
+  const includeTests = Boolean(options.includeTests);
+  if (!existsSync(dir)) return [];
+  try {
+    if (statSync(dir).isFile()) return SOURCE_EXTS.has(extname(dir)) ? [dir] : [];
   } catch {
     return [];
   }
-
-  walk(dir);
-  return out.sort();
+  const visible = gitVisibleFiles(dir);
+  if (visible === null) return walkSourceFiles(dir, includeTests).sort();
+  return visible
+    .filter((path) => {
+      const parts = path.split("/");
+      const name = parts.pop()!;
+      return (
+        parts.every((part) => !shouldSkipDir(part, includeTests)) && isSource(name, includeTests)
+      );
+    })
+    .map((path) => join(dir, path))
+    .filter(isFile)
+    .sort();
 };
 
 /** Union of env keys referenced under an app (or any) directory. */
 export const collectUsedEnvKeys = (
   dir: string,
   options: {
-    ignore?: ReadonlySet<string>;
+    /** Keys to leave out, such as a `Set` or a pattern filter. */
+    ignore?: { has(key: string): boolean };
     includeTests?: boolean;
     onReference?: (ref: SourceReference) => void;
   } = {},

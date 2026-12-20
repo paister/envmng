@@ -20,10 +20,10 @@ With pnpm: `pnpm add -D envmng`, then `pnpm exec envmng --help`. The remaining d
 
 ### Local development and unreleased builds
 
-In the envmng checkout, run `pnpm install && pnpm pack`. The `prepack` hook builds the CLI and library. Install the resulting `envmng-0.7.1.tgz` at the target repository root:
+In the envmng checkout, run `pnpm install && pnpm pack`. The `prepack` hook builds the CLI and library. Install the resulting `envmng-0.7.2.tgz` at the target repository root:
 
 ```bash
-npm install --save-dev /path/to/envmng-0.7.1.tgz
+npm install --save-dev /path/to/envmng-0.7.2.tgz
 ```
 
 For active development, run `pnpm run build` in the checkout, then `pnpm add -D /path/to/envmng` in the target repository. Rebuild and refresh the dependency after changes.

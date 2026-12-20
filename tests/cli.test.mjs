@@ -956,3 +956,46 @@ test("runs from the TypeScript sources with Node's type stripping", (t) => {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /check local {2}✓ ok/);
 });
+
+test("check skips build output and keys listed in .envmngignore", (t) => {
+  const root = fixture(t);
+  const write = (file, text) => {
+    mkdirSync(join(root, file, ".."), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  write(".env.example", "A=\n");
+  write(".envmng.local", "A=1\n");
+  write("apps/ai/.env.example", "A=\n");
+  write("apps/ai/.envmng.local", "A={{A}}\n");
+  write(
+    "apps/ai/src/index.ts",
+    "process.env.A;\nprocess.env.DEBUG;\nprocess.env.MASTRA_AGENT_SIGNALS;\n",
+  );
+  write(".gitignore", "apps/ai/generated/\n");
+  write("apps/ai/generated/client.ts", "process.env.GENERATED_KEY;\n");
+  write("apps/ai/.mastra/output/index.mjs", "process.env.MASTRA_BUILD_SKIP_INSTALL;\n");
+  const check = (expected) => executeCli(root, ["check", "local", "--json"], expected).stdout;
+  const missing = (output) =>
+    JSON.parse(output)
+      .reports.flatMap((report) => report.issues)
+      .filter((issue) => issue.code === "used_missing")
+      .map((issue) => issue.key);
+
+  // Outside Git only the known build dirs are skipped.
+  assert.deepEqual(missing(check(1)), ["DEBUG", "GENERATED_KEY", "MASTRA_AGENT_SIGNALS"]);
+  assert.equal(spawnSync("git", ["init", "-q"], { cwd: root }).status, 0);
+  assert.deepEqual(missing(check(1)), ["DEBUG", "MASTRA_AGENT_SIGNALS"]);
+
+  write(".envmngignore", "# read by libraries, not by our code\nDEBUG\nMASTRA_*\n");
+  assert.deepEqual(missing(check(0)), []);
+  assert.deepEqual(
+    missing(executeCli(root, ["check", "local", "--json", "--ignore", "A"], 0).stdout),
+    [],
+  );
+
+  write(".envmngignore", "DEBUG\napps/ai/\n");
+  assert.match(
+    executeCli(root, ["check", "local"], 1).stderr,
+    /\.envmngignore line 2: expected a key such as DEBUG or a prefix such as MASTRA_\*/,
+  );
+});
