@@ -22,6 +22,16 @@ pnpm exec vp fmt --check src tests scripts vite.config.ts
 pnpm exec vp lint --deny-warnings src tests scripts vite.config.ts
 ```
 
+## Run from source
+
+Without building, run the CLI straight from the TypeScript sources, for example in another repository:
+
+```bash
+node --experimental-strip-types /path/to/envmng/src/envmng.ts check
+```
+
+Node.js only strips type annotations; it cannot run TypeScript syntax that generates code, such as parameter properties (`constructor(readonly x: string)`), `enum` or `namespace`. `tsconfig.json` sets `erasableSyntaxOnly`, so `pnpm run typecheck` rejects that syntax, and a CLI test runs `src/envmng.ts` this way.
+
 ## Package
 
 ```bash

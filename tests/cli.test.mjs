@@ -941,3 +941,18 @@ test("schema text cannot send control sequences to the terminal", (t) => {
     // eslint-disable-next-line no-control-regex -- the test looks for control characters
     assert.doesNotMatch(output, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
 });
+
+test("runs from the TypeScript sources with Node's type stripping", (t) => {
+  // Contributors run src/envmng.ts directly; tsconfig's erasableSyntaxOnly keeps this working.
+  const root = fixture(t);
+  cpSync(fileURLToPath(new URL("../examples/schema/", import.meta.url)), root, { recursive: true });
+  const source = fileURLToPath(new URL("../src/envmng.ts", import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "--no-warnings", source, "check", "local", "--strict"],
+    { cwd: root, encoding: "utf8", timeout: 20_000, env: { ...process.env, NO_COLOR: "1" } },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /check local {2}✓ ok/);
+});
