@@ -68,14 +68,29 @@ export type SchemaTarget = {
   skip?: ReadonlySet<string>;
 };
 
-/** Why a sensitive key would end up in a build or client bundle, or null. */
-const exposureOf = (item: SchemaItem): string | null => {
+/**
+ * Why a sensitive key would end up in a build or client bundle, and how to fix that without
+ * giving up the protection, or null.
+ */
+const exposureOf = (item: SchemaItem): { reason: string; fix: string } | null => {
   if (!item.sensitive) return null;
   const prefix = publicPrefixOf(item.key);
-  if (prefix) return `its ${prefix} prefix exposes it to client code`;
-  if (item.phase === "build") return "@buildtime puts it into the build output";
+  if (prefix)
+    return {
+      reason: `its ${prefix} prefix exposes it to client code`,
+      fix: `rename it without the ${prefix} prefix and update its uses`,
+    };
+  if (item.phase === "build")
+    return {
+      reason: "@buildtime puts it into the build output",
+      fix: "remove @buildtime and read it when the app runs",
+    };
   return null;
 };
+
+/** Appended to every `sensitive_exposed` finding: the shortcut that must not be taken. */
+const KEEP_SENSITIVE =
+  "Do not remove @sensitive to silence this; rotate the value if it has already been in a build or bundle";
 
 /** Why a `@default` value fails its own `@type`, or null. */
 const checkDefault = (value: string, item: SchemaItem): string | null => {
@@ -143,10 +158,10 @@ export const analyzeSchema = ({
       issues.push({
         severity: "error",
         code: "sensitive_exposed",
-        message: `${key} is @sensitive but ${exposure}; mark it @public if it is not a secret`,
+        message: `${key} is @sensitive but ${exposure.reason}; ${exposure.fix}. ${KEEP_SENSITIVE}`,
         file: schemaFile,
         key,
-        refs: [exposure],
+        refs: [exposure.reason, `${exposure.fix}. ${KEEP_SENSITIVE}`],
       });
     const defaultProblem = item.default === null ? null : checkDefault(item.default, item);
     if (defaultProblem)

@@ -12,6 +12,7 @@ envmng keeps environment values in central profiles (`.envmng.<name>`) at the re
 - **Never print, log, commit or paste secret values.** Read existing `.env` files only to move values into the root profile; do not echo them in messages, commit messages or PR descriptions. Use synthetic values in examples.
 - **Do not overwrite existing `.env` files before their values are in a profile.** `envmng set` replaces generated `.env` files.
 - Profiles (`.envmng.*`), generated `.env` files and `.envmng` stay out of Git. Commit `.env.example` files and generated `env.ts` files.
+- **Never weaken a rule to make a finding go away.** In particular, never remove `@sensitive` from a credential. For `sensitive_exposed`, rename the key without its client prefix (`PUBLIC_`, `VITE_`, `NEXT_PUBLIC_`, …) and update every use in code, templates and docs, or drop `@buildtime` and read the value at runtime. Tell the user to rotate the value if it has already been in a client bundle or build, and to rename it on the deployment platform. If the rename is not straightforward (public API, shared with other repos, read by a framework under that name), stop and ask.
 - Run `envmng check` after every step. Read each finding code in [check.md](../../docs/check.md#troubleshoot-findings) before changing anything to silence it.
 - Change one app first, verify it starts, then repeat for the others.
 

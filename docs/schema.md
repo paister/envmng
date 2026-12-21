@@ -418,7 +418,14 @@ PUBLIC_SITE_URL=
 STRIPE_SECRET_KEY=
 ```
 
-A sensitive key must not reach a build or a browser. `check` reports an error when a `@sensitive` key is also [`@buildtime`](#build-time-and-runtime) or has a prefix that frameworks put into client bundles: `NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`, `NUXT_PUBLIC_`, `EXPO_PUBLIC_`, `REACT_APP_`, `VUE_APP_` or `GATSBY_`. Mark the key `@public` if its value is not a secret.
+A sensitive key must not reach a build or a browser. `check` reports an error (`sensitive_exposed`) when a `@sensitive` key is also [`@buildtime`](#build-time-and-runtime) or has a prefix that frameworks put into client bundles: `NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`, `NUXT_PUBLIC_`, `EXPO_PUBLIC_`, `REACT_APP_`, `VUE_APP_` or `GATSBY_`.
+
+Fix the key, not the flag:
+
+- **Client prefix:** rename the key without the prefix, for example `PUBLIC_STRIPE_SECRET` to `STRIPE_SECRET`, and update its uses in code, templates and the deployment platform. Server code reads it from there.
+- **`@buildtime`:** remove `@buildtime` and read the value when the app runs.
+- **Never remove `@sensitive` just to silence the error.** The value would still reach the build or bundle, and envmng would stop protecting it. Only use `@public` for values that really are not secret, such as a publishable key.
+- If the value has already been in a client bundle or image, rotate it.
 
 ```dotenv
 # @defaultSensitive
