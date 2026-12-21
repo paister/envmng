@@ -67,3 +67,21 @@ describe.each(skills)("skills/%s", (name) => {
       expect(TYPE_SOURCES, source).toContain(source);
   });
 });
+
+describe("skills/envmng-integrate", () => {
+  const text = readFileSync(join(skillsDir, "envmng-integrate", "SKILL.md"), "utf8");
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+
+  it("names the build script and the built files that a local checkout needs", () => {
+    expect(text).toContain("pnpm run build");
+    expect(pkg.scripts.build).toBeDefined();
+    const built = [
+      pkg.exports["./runtime"].import,
+      pkg.exports["./runtime/node"].import,
+      pkg.bin.envmng,
+    ].map((path: string) => path.replace(/^\.\//, ""));
+    for (const path of built) expect(text, path).toContain(path);
+    expect(text).toContain("link:");
+    expect(text).toContain("pnpm pack");
+  });
+});

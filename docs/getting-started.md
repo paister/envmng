@@ -26,7 +26,7 @@ In the envmng checkout, run `pnpm install && pnpm pack`. The `prepack` hook buil
 npm install --save-dev /path/to/envmng-0.9.0.tgz
 ```
 
-For active development, run `pnpm run build` in the checkout, then `pnpm add -D /path/to/envmng` in the target repository. Rebuild and refresh the dependency after changes.
+For active development, run `pnpm run build` in the checkout and depend on it with `link:`, which symlinks the checkout so each rebuild takes effect without reinstalling: `"envmng": "link:../envmng"` in the target's root `devDependencies`, and in the `dependencies` of every app that imports a [typed `env.ts`](./typed-env.md), because `envmng/runtime` is loaded at runtime. These exports point to `dist/`, so rebuild after every change to the checkout. The [envmng-integrate skill](../skills/envmng-integrate/SKILL.md#from-a-local-checkout) lets a coding agent do this setup.
 
 ## Set up the target repository
 
