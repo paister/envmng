@@ -106,7 +106,6 @@ The package ships an [Agent Skill](./skills/envmng-integrate/SKILL.md) that walk
 
 - **Agents with skill support** (such as Claude Code): copy or link the folder into the project's skills directory, for example `cp -r node_modules/envmng/skills/envmng-integrate .claude/skills/`.
 - **Any other agent:** no installation needed. Tell it: "Follow `node_modules/envmng/skills/envmng-integrate/SKILL.md` to set up envmng in this repository." Before installing, point it at [the file on GitHub](https://github.com/paister/envmng/blob/main/skills/envmng-integrate/SKILL.md).
-- **From a local envmng checkout** (unreleased versions): point the agent at the skill in the checkout, for example "Follow `/path/to/envmng/skills/envmng-integrate/SKILL.md` and use the local checkout at `/path/to/envmng`." It builds the checkout, links it with `link:` and knows when to rebuild.
 
 ## Preview or run a profile
 

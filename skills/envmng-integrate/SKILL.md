@@ -5,7 +5,7 @@ description: Introduce envmng into an existing repository or app - central env p
 
 # Integrate envmng into an existing project
 
-envmng keeps environment values in central profiles (`.envmng.<name>`) at the repository root, renders one `.env` per app from templates, validates values against schema decorators in `.env.example`, and can generate a typed `env.ts` per app. This skill is the order of work and the decisions to make. Before envmng is installed, open this file from wherever it is: the envmng repository on GitHub, or `skills/envmng-integrate/SKILL.md` in a local envmng checkout; afterwards it is also at `node_modules/envmng/skills/envmng-integrate/`. The linked docs are the reference; read them instead of guessing flags or syntax. Links are relative to this file and work both in the repository and in the installed package (`node_modules/envmng/skills/envmng-integrate/`).
+envmng keeps environment values in central profiles (`.envmng.<name>`) at the repository root, renders one `.env` per app from templates, validates values against schema decorators in `.env.example`, and can generate a typed `env.ts` per app. This skill is the order of work and the decisions to make. The linked docs are the reference; read them instead of guessing flags or syntax. Links are relative to this file and work both in the repository and in the installed package (`node_modules/envmng/skills/envmng-integrate/`).
 
 ## Rules
 
@@ -27,31 +27,12 @@ Find out, without changing anything:
 
 ## 2. Install
 
-Ask which source to use if the user has not said: the **npm registry** (default) or a **local envmng checkout** (for unreleased versions, or when developing envmng alongside the project). Requires Node.js 22.12 or later. Apps that import a generated `env.ts` need envmng as a runtime dependency (`dependencies`, not `devDependencies`), because the file imports `envmng/runtime`.
-
-### From npm
-
 ```bash
-pnpm add -D envmng            # CLI at the repository root
-pnpm add envmng --filter api  # each app that will import a generated env.ts
+pnpm add -D envmng          # CLI at the repository root
+pnpm add envmng --filter api  # only for apps that will import a generated env.ts
 ```
 
-See [installation](../../docs/getting-started.md#install).
-
-### From a local checkout
-
-1. Take the checkout path from the user. Confirm it is envmng: its `package.json` has `"name": "envmng"`.
-2. Build it: `pnpm install && pnpm run build` in the checkout. `envmng/runtime`, `envmng/runtime/node` and the `envmng` binary point to files in its `dist/` (`dist/runtime.mjs`, `dist/runtime-node.mjs`, `dist/envmng.mjs`), so nothing works from an unbuilt checkout.
-3. Add it with `link:`, which symlinks the checkout so a rebuild arrives without reinstalling. Use a path relative to each `package.json`:
-   - repository root, as `devDependencies`: `"envmng": "link:../envmng"` (gives the `envmng` command);
-   - each app that will import `env.ts`, as `dependencies`: `"envmng": "link:../../../envmng"`.
-
-   Then run the project's install (`pnpm install`). Do not use `file:` for a directory: pnpm copies it, and every rebuild would need a reinstall.
-4. Verify from an app directory: `node -e "import('envmng/runtime').then(() => console.log('ok'))"` prints `ok`.
-
-**Rebuild** the checkout (`pnpm run build`) before continuing whenever `dist/` is missing, after the checkout changed (pull, branch switch, edits), or when `find src -name '*.ts' ! -name '*.test.ts' -newer dist/runtime.mjs` in the checkout lists files. A stale build shows up as unknown decorators, missing exports or an old `envmng --version`.
-
-**Next.js with Turbopack** may refuse files that a symlink places outside the project root. If its build reports such a module error for `envmng`, use a tarball for that app instead: run `pnpm pack` in the checkout and depend on `"envmng": "file:/path/to/envmng-<version>.tgz"`. Repeat after each rebuild. Node.js apps are not affected.
+The generated `env.ts` imports `envmng/runtime`, so apps that use it need envmng as a runtime dependency. Requires Node.js 22.12 or later. See [installation](../../docs/getting-started.md#install).
 
 ## 3. Declare variables
 
