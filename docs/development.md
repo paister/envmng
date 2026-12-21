@@ -55,6 +55,7 @@ See [Publishing](./publishing.md) for release metadata, verification, and npm pu
 | `src/index.ts` | Public library API |
 | `src/runtime/` | `envmng/runtime` and `envmng/runtime/node`, shipped into applications: validation and conversion of values, the dotenv parser and the `.env` loader. Self-contained; only `node.ts` may import Node.js modules, so the rest runs in browsers and edge runtimes. `check` uses the same type rules from `runtime/types.ts`. |
 | `src/logic/core/typegen.ts` | Renders the typed `env.ts` for `@generateTypes`; `src/logic/use-cases/types.ts` compares it with the files on disk and writes it for `set` and `check --fix`. |
+| `skills/envmng-integrate/` | Agent Skill for introducing envmng into a project; shipped in the package. `src/skills.test.ts` checks its frontmatter and that every relative link resolves to a packaged file and heading. Update it when commands or setup steps change. |
 | `examples/typed-env/` | Typed env workspace; a CLI test runs its API and compares the output in its README |
 | `tests/cli.test.mjs` | Built CLI smoke tests |
 | `examples/schema/` | Documented schema workspace; a CLI test runs it and compares its README output and the schema embedded in `docs/check.md` |

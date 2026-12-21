@@ -100,6 +100,13 @@ server.listen(env.PORT); // number, with autocomplete
 
 Importing it loads `.env` (for Node.js backends), converts values and stops the app at startup with a list of every invalid key, never the values. `@buildtime` separates values needed during `next build` or `docker build` from runtime secrets, and `check` rejects `@sensitive` keys that would end up in a build or a `VITE_`/`NEXT_PUBLIC_` bundle. Next.js, Vite and edge runtimes read their own env through the same file, without plugins. See [Typed environment](./docs/typed-env.md) and the [typed env example](./examples/typed-env/).
 
+## Set up envmng with an AI coding agent
+
+The package ships an [Agent Skill](./skills/envmng-integrate/SKILL.md) that walks an agent through introducing envmng into an existing repository: survey the apps, declare variables, move existing values into a profile without exposing them, add schema rules, generate a typed `env.ts` per app (Node.js, Next.js, Vite) and wire up CI. It links to these docs instead of repeating them, so it stays current with the installed version.
+
+- **Agents with skill support** (such as Claude Code): copy or link the folder into the project's skills directory, for example `cp -r node_modules/envmng/skills/envmng-integrate .claude/skills/`.
+- **Any other agent:** no installation needed. Tell it: "Follow `node_modules/envmng/skills/envmng-integrate/SKILL.md` to set up envmng in this repository." Before installing, point it at [the file on GitHub](https://github.com/paister/envmng/blob/main/skills/envmng-integrate/SKILL.md).
+
 ## Preview or run a profile
 
 ```bash

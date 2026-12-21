@@ -41,7 +41,7 @@ if (env.ENABLE_METRICS) startMetrics(); // boolean, not "false"
 4. Commit `env.ts`. It holds names, types and rules, never values, so it is safe in Git, and types work right after cloning and in CI without any `.env`.
 5. Replace `import "dotenv/config"` and reads of `process.env` with `import { env } from "./env.ts"`.
 
-The [example workspace](../examples/typed-env/) shows a Node.js API and a Vite app, with the output of each step.
+The [example workspace](../examples/typed-env/) shows a Node.js API and a Vite app, with the output of each step. To let a coding agent do the migration, use the [envmng-integrate skill](../skills/envmng-integrate/SKILL.md).
 
 Each app gets its own file with only its own keys, so the web app gets no autocomplete for the API's `STRIPE_SECRET_KEY`. The root `.env.example` gets a file only when its own header asks for one, for example for a shared `packages/env`.
 

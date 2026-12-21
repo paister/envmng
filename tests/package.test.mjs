@@ -81,6 +81,8 @@ test(
       "dist/runtime.d.mts",
       "dist/runtime-node.mjs",
       "dist/runtime-node.d.mts",
+      "skills/envmng-integrate/SKILL.md",
+      "docs/typed-env.md",
     ]) {
       assert.ok(files.has(path), `tarball is missing ${path}`);
     }

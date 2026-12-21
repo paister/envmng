@@ -27,7 +27,8 @@
   },
   "files": [
     "dist",
-    "docs"
+    "docs",
+    "skills"
   ],
   "type": "module",
   "bin": {
