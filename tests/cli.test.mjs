@@ -1237,3 +1237,21 @@ test("check finds and fixes stale types, keeps foreign files and rejects exposed
   assert.equal(readFileSync(generated, "utf8"), "export const mine = 1;\n");
   assert.equal(existsSync(join(app, ".env")), true);
 });
+
+test("check --fix does not write back a key that only the generated env.ts reads", (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(join(root, ".env.example"), "HOST=\nOLD=\n");
+  writeFileSync(join(root, ".envmng.local"), "HOST=https://example.test\nOLD=x\n");
+  const header = "# @generateTypes(lang=ts, path=src/env.ts, source=process.env)\n\n";
+  writeFileSync(join(app, ".env.example"), header + "URL={{HOST}}\nOLD={{OLD}}\n");
+  writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}\nOLD={{OLD}}\n");
+  executeCli(root, ["check", "local", "--fix"]);
+  assert.match(readFileSync(join(app, "src/env.ts"), "utf8"), /process\.env\.OLD/);
+
+  // Remove OLD from the app: only the (now stale) env.ts still reads it.
+  writeFileSync(join(app, ".env.example"), header + "URL={{HOST}}\n");
+  const fixed = executeCli(root, ["check", "local", "--fix"]);
+  assert.doesNotMatch(fixed.stdout, /added OLD/);
+  assert.doesNotMatch(readFileSync(join(app, ".env.example"), "utf8"), /OLD/);
+  assert.doesNotMatch(readFileSync(join(app, "src/env.ts"), "utf8"), /OLD/);
+});
