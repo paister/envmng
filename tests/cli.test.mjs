@@ -1284,7 +1284,10 @@ test(
       cwd: root,
       env: { ...process.env, NO_COLOR: "1" },
     });
-    t.after(() => child.kill());
+    // Stop the watcher before the fixture is removed: hooks run in the
+    // order they were added, and Windows cannot delete a directory that a
+    // running process still uses.
+    const exited = new Promise((resolve) => child.once("exit", resolve));
     let log = "";
     child.stdout.on("data", (chunk) => (log += chunk));
     child.stderr.on("data", (chunk) => (log += chunk));
@@ -1296,12 +1299,17 @@ test(
       }
       assert.fail("watch did not reach expected state: " + log);
     };
-    await waitFor(() => log.includes("Watching for changes"));
-    assert.match(readFileSync(generated, "utf8"), /readonly URL: string \| undefined;/);
-    writeFileSync(join(app, ".env.example"), header + "# @type=url @required\nURL={{HOST}}\n");
-    await waitFor(() => /readonly URL: string;/.test(readFileSync(generated, "utf8")));
-    await waitFor(() => log.includes("web/src/env.ts regenerated"));
-    assert.match(log, /web\/\.env\.example changed/);
+    try {
+      await waitFor(() => log.includes("Watching for changes"));
+      assert.match(readFileSync(generated, "utf8"), /readonly URL: string \| undefined;/);
+      writeFileSync(join(app, ".env.example"), header + "# @type=url @required\nURL={{HOST}}\n");
+      await waitFor(() => /readonly URL: string;/.test(readFileSync(generated, "utf8")));
+      await waitFor(() => /web[\\/]src[\\/]env\.ts regenerated/.test(log));
+      assert.match(log, /web[\\/]\.env\.example changed/);
+    } finally {
+      child.kill();
+      await exited;
+    }
   },
 );
 
