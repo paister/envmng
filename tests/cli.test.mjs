@@ -1104,3 +1104,233 @@ test("the CLI reference shows real prune output", (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trimEnd(), documented);
 });
+
+/** Copy the typed env example and make `envmng/runtime` resolve to this checkout's build. */
+const typedExample = (t) => {
+  const root = fixture(t);
+  cpSync(fileURLToPath(new URL("../examples/typed-env/", import.meta.url)), root, {
+    recursive: true,
+  });
+  mkdirSync(join(root, "node_modules"));
+  symlinkSync(
+    fileURLToPath(new URL("../", import.meta.url)),
+    join(root, "node_modules/envmng"),
+    "junction",
+  );
+  return root;
+};
+
+const runServer = (root, env = {}) => {
+  const result = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "--no-warnings", "src/server.ts"],
+    {
+      cwd: join(root, "apps/api"),
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { ...process.env, ENVMNG_PHASE: "", NEXT_PHASE: "", ...env },
+    },
+  );
+  assert.ifError(result.error);
+  // Windows may end the lines of an uncaught error's report with CRLF.
+  return { ...result, stderr: result.stderr.replace(/\r\n/g, "\n") };
+};
+
+/** The ```text block after `marker` in the example README. */
+const readmeBlock = (marker) => {
+  const readme = readFileSync(
+    new URL("../examples/typed-env/README.md", import.meta.url),
+    "utf8",
+  ).replace(/\r\n/g, "\n");
+  const start = readme.indexOf("```text\n", readme.indexOf(marker)) + "```text\n".length;
+  return readme.slice(start, readme.indexOf("```", start));
+};
+
+test("the typed env example is current, loads typed values and fails as its README shows", (t) => {
+  const root = typedExample(t);
+  run(root, "check", "local", "--strict");
+  run(root, "set", "local");
+
+  const ok = runServer(root);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout, readmeBlock("The API prints typed values"));
+  assert.doesNotMatch(ok.stdout, /local-only/);
+
+  // Started from the repository root, the API loads the root .env and says so.
+  const fromRoot = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "apps/api/src/server.ts"],
+    { cwd: root, encoding: "utf8", timeout: 10_000, env: { ...process.env, ENVMNG_PHASE: "" } },
+  );
+  assert.equal(fromRoot.status, 0, fromRoot.stderr);
+  assert.match(
+    fromRoot.stderr,
+    /which envmng generated for the repository root, but this env belongs to apps\/api/,
+  );
+  assert.doesNotMatch(fromRoot.stderr, /local-only/);
+  assert.doesNotMatch(ok.stderr, /belongs to/);
+
+  const invalid = runServer(root, { PORT: "http", LOG_LEVEL: "verbose" });
+  assert.equal(invalid.status, 1);
+  assert.ok(invalid.stderr.includes(readmeBlock("lists every problem")), invalid.stderr);
+  assert.doesNotMatch(invalid.stderr, /local-only|verbose|http\b(?!s)/);
+
+  rmSync(join(root, "apps/api/.env"));
+  const missing = runServer(root, { DATABASE_URL: "" });
+  assert.equal(missing.status, 1);
+  assert.ok(missing.stderr.includes(readmeBlock("startup fails as well")), missing.stderr);
+  const build = runServer(root, { DATABASE_URL: "", ENVMNG_PHASE: "build" });
+  assert.equal(build.status, 0, build.stderr);
+  assert.match(build.stdout, /port 3000 with log level info/);
+
+  const rootExample = join(root, ".env.example");
+  writeFileSync(
+    rootExample,
+    readFileSync(rootExample, "utf8").replace("@default=3000", "@default=8080"),
+  );
+  const stale = executeCli(root, ["check", "local"], 1);
+  assert.equal(stale.stdout.split("\n\n")[0] + "\n", readmeBlock("out of date until"));
+  assert.match(run(root, "set", "local"), /apps\/api\/src\/env\.ts regenerated/);
+  run(root, "check", "local", "--strict");
+});
+
+test("check finds and fixes stale types, keeps foreign files and rejects exposed secrets", (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(join(root, ".env.example"), "HOST=\n");
+  writeFileSync(join(root, ".envmng.local"), "HOST=https://example.test\n");
+  writeFileSync(
+    join(app, ".env.example"),
+    [
+      "# @generateTypes(lang=ts, path=src/env.ts, source=process.env)",
+      "# @generateTypes(lang=ts, path=../outside/../../x.ts)",
+      "# ---",
+      "",
+      "# @type=url",
+      "URL={{HOST}}",
+      "# @sensitive",
+      "VITE_TOKEN=",
+      "# @sensitive @buildtime",
+      "BUILD_TOKEN=",
+    ].join("\n"),
+  );
+  writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}\nVITE_TOKEN=\nBUILD_TOKEN=\n");
+  const generated = join(app, "src/env.ts");
+  const codes = (args, status) =>
+    JSON.parse(executeCli(root, [...args, "--json"], status).stdout)
+      .reports.flatMap((report) => report.issues)
+      .filter((issue) => !["empty_value", "unused_in_profile"].includes(issue.code))
+      .map((issue) => `${issue.severity}:${issue.code}:${issue.key ?? issue.file}`);
+
+  assert.deepEqual(codes(["check", "local", "--no-source"], 1), [
+    "error:sensitive_exposed:BUILD_TOKEN",
+    "error:sensitive_exposed:VITE_TOKEN",
+    "error:invalid_types_config:web/.env.example",
+    "error:outdated_types:web/src/env.ts",
+  ]);
+  const preview = executeCli(root, ["set", "local", "--dry-run"]);
+  assert.match(preview.stdout, /\+ web\/src\/env\.ts/);
+  assert.equal(existsSync(generated), false);
+
+  const fixed = executeCli(root, ["check", "local", "--no-source", "--fix"], 1);
+  assert.match(fixed.stdout, /generated web\/src\/env\.ts/);
+  assert.match(readFileSync(generated, "utf8"), /URL: process\.env\.URL,/);
+  assert.equal(existsSync(join(root, "x.ts")), false);
+
+  // A formatter may rewrite the body; the recorded hash keeps the file current.
+  const reformatted = readFileSync(generated, "utf8").replace(/"/g, "'");
+  writeFileSync(generated, reformatted);
+  assert.doesNotMatch(executeCli(root, ["check", "local", "--no-source"], 1).stdout, /out of date/);
+  executeCli(root, ["check", "local", "--no-source", "--fix"], 1);
+  assert.equal(readFileSync(generated, "utf8"), reformatted);
+
+  writeFileSync(generated, "export const mine = 1;\n");
+  const foreign = executeCli(root, ["check", "local", "--no-source", "--fix", "--json"], 1);
+  assert.match(foreign.stdout, /web\/src\/env\.ts exists and was not generated by envmng/);
+  const set = executeCli(root, ["set", "local"]);
+  assert.match(set.stderr, /was not generated by envmng/);
+  assert.equal(readFileSync(generated, "utf8"), "export const mine = 1;\n");
+  assert.equal(existsSync(join(app, ".env")), true);
+});
+
+test("check --fix does not write back a key that only the generated env.ts reads", (t) => {
+  const { root, app } = workspace(t);
+  writeFileSync(join(root, ".env.example"), "HOST=\nOLD=\n");
+  writeFileSync(join(root, ".envmng.local"), "HOST=https://example.test\nOLD=x\n");
+  const header = "# @generateTypes(lang=ts, path=src/env.ts, source=process.env)\n\n";
+  writeFileSync(join(app, ".env.example"), header + "URL={{HOST}}\nOLD={{OLD}}\n");
+  writeFileSync(join(app, ".envmng.local"), "URL={{HOST}}\nOLD={{OLD}}\n");
+  executeCli(root, ["check", "local", "--fix"]);
+  assert.match(readFileSync(join(app, "src/env.ts"), "utf8"), /process\.env\.OLD/);
+
+  // Remove OLD from the app: only the (now stale) env.ts still reads it.
+  writeFileSync(join(app, ".env.example"), header + "URL={{HOST}}\n");
+  const fixed = executeCli(root, ["check", "local", "--fix"]);
+  assert.doesNotMatch(fixed.stdout, /added OLD/);
+  assert.doesNotMatch(readFileSync(join(app, ".env.example"), "utf8"), /OLD/);
+  assert.doesNotMatch(readFileSync(join(app, "src/env.ts"), "utf8"), /OLD/);
+});
+
+test(
+  "watch regenerates typed env files when an .env.example changes",
+  { timeout: 30000 },
+  async (t) => {
+    const { root, app } = workspace(t);
+    writeFileSync(join(root, ".env.example"), "HOST=\n");
+    writeFileSync(join(root, ".envmng.local"), "HOST=https://example.test\n");
+    const header = "# @generateTypes(lang=ts, path=src/env.ts, source=process.env)\n\n";
+    writeFileSync(join(app, ".env.example"), header + "URL={{HOST}}\n");
+    const generated = join(app, "src/env.ts");
+    const child = spawn(process.execPath, [cli, "watch", "local"], {
+      cwd: root,
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    // Stop the watcher before the fixture is removed: hooks run in the
+    // order they were added, and Windows cannot delete a directory that a
+    // running process still uses.
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    let log = "";
+    child.stdout.on("data", (chunk) => (log += chunk));
+    child.stderr.on("data", (chunk) => (log += chunk));
+    const waitFor = async (predicate) => {
+      for (let i = 0; i < 100; i++) {
+        if (predicate()) return;
+        if (child.exitCode !== null) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.fail("watch did not reach expected state: " + log);
+    };
+    try {
+      await waitFor(() => log.includes("Watching for changes"));
+      assert.match(readFileSync(generated, "utf8"), /readonly URL: string \| undefined;/);
+      writeFileSync(join(app, ".env.example"), header + "# @type=url @required\nURL={{HOST}}\n");
+      await waitFor(() => /readonly URL: string;/.test(readFileSync(generated, "utf8")));
+      await waitFor(() => /web[\\/]src[\\/]env\.ts regenerated/.test(log));
+      assert.match(log, /web[\\/]\.env\.example changed/);
+    } finally {
+      child.kill();
+      await exited;
+    }
+  },
+);
+
+test("one prune run removes stale app placeholders and the root value only they used", (t) => {
+  const root = fixture(t);
+  const write = (file, text) => {
+    mkdirSync(join(root, file, ".."), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  write(".env.example", "A=\n");
+  write(".envmng.local", "A=1\nOLD=fake-old-secret\n");
+  for (const app of ["apps/web", "apps/admin"]) {
+    write(`${app}/.env.example`, "A={{A}}\n");
+    write(`${app}/.envmng.local`, "A={{A}}\nOLD={{OLD}}\n");
+  }
+  const preview = executeCli(root, ["prune", "local", "--dry-run"]).stdout;
+  assert.match(preview, /Dry run: would remove 3 keys from 3 files/);
+  executeCli(root, ["prune", "local", "--yes"]);
+  assert.equal(readFileSync(join(root, ".envmng.local"), "utf8"), "A=1\n");
+  for (const app of ["apps/web", "apps/admin"])
+    assert.equal(readFileSync(join(root, app, ".envmng.local"), "utf8"), "A={{A}}\n");
+  assert.match(executeCli(root, ["prune", "local", "--dry-run"]).stdout, /nothing to remove/i);
+  assert.doesNotMatch(preview, /fake-old-secret/);
+});

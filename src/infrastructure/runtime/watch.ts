@@ -4,7 +4,11 @@ import { consumerRelPath, listConsumerDirs } from "../workspace/consumers.ts";
 import { ENVMNG_CONFIG_FILE } from "../workspace/config.ts";
 import { namedEnvFile } from "../../logic/core/names.ts";
 
-/** Observe directories to catch atomic renames. Coalesce bursts without losing distinct paths. */
+/**
+ * Observe directories to catch atomic renames. Coalesce bursts without losing distinct paths.
+ * Reacts to the profile files, the root `.envmng`, and every `.env.example`, whose schema can
+ * change validation and the generated `env.ts` files.
+ */
 export const watchInputs = (
   root: string,
   name: string,
@@ -24,7 +28,12 @@ export const watchInputs = (
   try {
     for (const dir of [root, ...listConsumerDirs(root)]) {
       const watcher = watch(dir, (_event, file) => {
-        if (file !== null && file !== input && !(dir === root && file === ENVMNG_CONFIG_FILE))
+        if (
+          file !== null &&
+          file !== input &&
+          file !== ".env.example" &&
+          !(dir === root && file === ENVMNG_CONFIG_FILE)
+        )
           return;
         pending.add(consumerRelPath(root, join(dir, file ?? input)));
         clearTimeout(timer);

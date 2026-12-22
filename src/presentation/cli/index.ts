@@ -275,7 +275,7 @@ export const runCli = async (
       )
       .command(
         "set <name>",
-        "Render consumer .envmng.{name} + root .envmng.{name} → .env files",
+        "Render consumer .envmng.{name} + root .envmng.{name} → .env files (+ @generateTypes env.ts)",
         (y) =>
           withName(y)
             .option("dry-run", {
@@ -429,7 +429,7 @@ export const runCli = async (
       )
       .command(
         "check [name]",
-        "Validate profile(s) + source↔.env.example; omit name = every profile",
+        "Validate profile(s), source↔.env.example and generated env.ts; omit name = every profile",
         (y) =>
           y
             .option("json", jsonOption)
@@ -463,7 +463,7 @@ export const runCli = async (
               type: "boolean",
               default: false,
               describe:
-                "Write missing keys into .env.example / drift gaps into profiles (no secret values)",
+                "Write missing keys into .env.example / drift gaps into profiles, regenerate env.ts (no secret values)",
             })
             .option("include-tests", {
               type: "boolean",

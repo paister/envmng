@@ -1,6 +1,6 @@
 {
   "name": "envmng",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "license": "MIT",
   "author": "Marvin Pöperny",
   "description": "Manage central environment profiles and generate per-app .env files from templates.",
@@ -17,7 +17,9 @@
     "dotenv",
     "environment-variables",
     "configuration",
-    "monorepo"
+    "monorepo",
+    "typescript",
+    "validation"
   ],
   "publishConfig": {
     "access": "public",
@@ -25,7 +27,8 @@
   },
   "files": [
     "dist",
-    "docs"
+    "docs",
+    "skills"
   ],
   "type": "module",
   "bin": {
@@ -36,6 +39,14 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./runtime": {
+      "types": "./dist/runtime.d.mts",
+      "import": "./dist/runtime.mjs"
+    },
+    "./runtime/node": {
+      "types": "./dist/runtime-node.d.mts",
+      "import": "./dist/runtime-node.mjs"
     }
   },
   "scripts": {

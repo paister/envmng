@@ -21,6 +21,7 @@ Every command supports `--help` / `-h`. The CLI uses the nearest ancestor contai
 | What's wrong with my profiles, declarations or schema rules? | `envmng check` |
 | How do I remove keys from a profile that no `.env.example` declares anymore? | `envmng prune local` |
 | How do I start a schema from the values I already have? | `envmng schema` |
+| How do I get typed, validated variables in my code? | `@generateTypes`, then `envmng check --fix` ([guide](./typed-env.md)) |
 | Which profile is active and are its files up to date? | `envmng status` |
 | What changes between two profiles? | `envmng diff local staging` |
 | Where does a central variable reach my code? | `envmng inspect DATABASE_URL` |
@@ -88,7 +89,7 @@ pnpm exec envmng watch
 
 Starts by activating the selected profile, which can overwrite generated files. Empty referenced values such as `PORT=` warn and render as empty by default. Use `--strict` to reject them, or `--verbose` (`-v`) to see affected keys instead of counts. Initial validation failures exit before watching. For `prod`, confirm once at startup or pass `--yes` (`-y`). Subsequent valid saves update files automatically without further confirmation.
 
-The watcher observes the selected central file and its templates in consumer directories discovered at startup. It groups rapid saves and writes only changed outputs. Missing templates, unresolved placeholders and [schema](./check.md#describe-keys-with-schema-decorators) errors always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
+The watcher observes the selected central file, its templates and every `.env.example` in consumer directories discovered at startup. Saving an `.env.example` re-runs schema validation and regenerates the [typed `env.ts` files](./typed-env.md) it asks for. It groups rapid saves and writes only changed outputs. Missing templates, unresolved placeholders and [schema](./check.md#describe-keys-with-schema-decorators) errors always block the update. The same strictness applies at startup and on every save. Correct the input and save again to resume. Filesystem errors during writes can still leave partial changes.
 
 At startup, the summary counts consumer applications and distinct central variables. The warning counts applications with at least one empty reference. For example, saving a template produces the following output.
 
@@ -110,7 +111,7 @@ Watching for changes...
 
 Times use the local clock. Use `--verbose` to list affected key names and individual unchanged files. The watcher hides variable values. Set `NO_COLOR=1` to disable terminal colors. Redirected output also omits colors.
 
-Stop with Ctrl+C. A change or removal of the active profile name stops the watcher. Restart after adding, removing or moving consumers. Changes to examples, source code and generated files do not trigger regeneration. Run `check` separately to validate declarations. Running apps may need their own restart.
+Stop with Ctrl+C. A change or removal of the active profile name stops the watcher. Restart after adding, removing or moving consumers. Changes to source code and generated files do not trigger regeneration. Run `check` separately to validate declarations. Running apps may need their own restart.
 
 ## set
 
@@ -119,7 +120,7 @@ pnpm exec envmng set staging --strict --dry-run
 pnpm exec envmng set staging --strict
 ```
 
-Prepares the root and all discovered consumer outputs before writing. Changed files are replaced, unchanged files retain their timestamps, and root `.envmng` records the active profile after successful writes. A missing template leaves the existing output in place, potentially from another profile.
+Prepares the root and all discovered consumer outputs before writing. It also writes the [typed `env.ts` files](./typed-env.md) that `@generateTypes` asks for when they are missing or out of date, and lists them in `--dry-run`. Changed files are replaced, unchanged files retain their timestamps, and root `.envmng` records the active profile after successful writes. A missing template leaves the existing output in place, potentially from another profile.
 
 By default missing templates, unresolved placeholders, empty referenced central values and [schema findings](./check.md#describe-keys-with-schema-decorators) produce warnings. Unresolved placeholders render as empty strings. Use `check` for example drift and source analysis. A filesystem error during writing can leave some files updated.
 
@@ -301,7 +302,7 @@ A key stays, and the preview lists it as kept with the reason, when:
 
 - the root [`.envmngignore`](./check.md#ignore-keys-that-only-libraries-read) lists it, by name or `PREFIX*`;
 - the source scan finds it, for example `process.env.KEY`: anywhere in the workspace for root profile keys, inside the consumer for template keys. The scan includes test files and follows the [source scan limits](./check.md#understand-source-scan-limits);
-- for root profile keys, a consumer template or example still references it as `{{KEY}}`, so rendering would break without it.
+- for root profile keys, a consumer template or example still references it as `{{KEY}}`, so rendering would break without it. Template lines that the same run removes do not count: when an app's stale `OLD={{OLD}}` is the last reference, one run removes both that line and `OLD` from the root profile, with one confirmation.
 
 A file whose `.env.example` is missing is left alone, because nothing says which keys belong there. That applies to root profiles when the root example is missing.
 
@@ -335,7 +336,7 @@ Exits `0` after pruning, a dry run, or when there is nothing to remove; `1` when
 pnpm exec envmng check [name]
 ```
 
-Checks one profile or all profiles found at root and in consumers. Source comparison runs once across all consumers, independently of the selected profile. Read-only unless repairs are requested; never activates a profile.
+Checks one profile or all profiles found at root and in consumers. Source comparison and the check of [generated `env.ts` files](./typed-env.md#keep-the-file-current) run once across all consumers, independently of the selected profile. Read-only unless repairs are requested; never activates a profile.
 
 | Flag              | Effect                                                                                                                                               |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -345,7 +346,7 @@ Checks one profile or all profiles found at root and in consumers. Source compar
 | `--ignore KEY`    | Exclude a key, or a prefix such as `MASTRA_*`, from source/example comparison and its repairs only; repeatable. Adds to the keys in [`.envmngignore`](./check.md#ignore-keys-that-only-libraries-read). Does not suppress profile findings. |
 | `--include-tests` | Include test directories and test/spec files in source scanning.                                                                                     |
 | `--unused`        | Opt in to `declared_unused` warnings (example keys with no static source hit). Off by default — noisy for shared packages and dynamic access.        |
-| `--fix`           | Apply one catalogue/drift repair pass, then re-analyze changed files. Can overwrite assignments in other consumer profiles, even with a named check. |
+| `--fix`           | Apply one catalogue/drift repair pass, regenerate outdated typed `env.ts` files, then re-analyze changed files. Can overwrite assignments in other consumer profiles, even with a named check. |
 
 Exits `1` for errors, no discovered profiles, or strict-mode warnings; otherwise `0`. Repairs use the post-fix report, so writes do not imply success. See [Troubleshooting](./check.md) for codes, repair scope, and scan limits.
 
@@ -357,7 +358,7 @@ pnpm exec envmng format
 
 `fmt` is an alias; there are no command-specific flags. Sorts keys alphabetically (case-sensitive) in root and consumer `.env`, `.env.example`, and profile files, rewriting only changed files. Does not activate a profile.
 
-Standalone comments and unrecognized lines delimit groups. Blank lines stay in place, but assignments can sort across them. Values, spacing, quotes, inline comments, placeholders, multiline quoted values, line endings, and duplicate-key order are preserved. An unclosed quote without a later closing quote stays unchanged. Generated `.env` files are included; format profiles/templates to retain ordering after rendering.
+Standalone comments and unrecognized lines delimit groups. A comment block directly above an assignment that contains [schema decorators](./schema.md) belongs to that key and moves with it, so sorting never attaches a rule or description to another key. Blank lines stay in place, but assignments can sort across them. Values, spacing, quotes, inline comments, placeholders, multiline quoted values, line endings, and duplicate-key order are preserved. An unclosed quote without a later closing quote stays unchanged. Generated `.env` files are included; format profiles/templates to retain ordering after rendering.
 
 ## delete
 

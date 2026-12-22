@@ -25,7 +25,13 @@ export type CheckIssueCode =
   /** Root `.env.example` decorators that cannot be read or applied. */
   | "invalid_schema"
   /** Profile key that no `.env.example` declares and nothing references; `prune` removes it. */
-  | "unused_in_profile";
+  | "unused_in_profile"
+  /** `@sensitive` key that is `@buildtime` or has a client prefix such as `VITE_`. */
+  | "sensitive_exposed"
+  /** Generated `env.ts` missing or out of date with its `.env.example`; `check --fix` updates it. */
+  | "outdated_types"
+  /** `@generateTypes` cannot be applied: bad options, or the target is not envmng's file. */
+  | "invalid_types_config";
 
 export type CheckIssue = {
   severity: CheckSeverity;

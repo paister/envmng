@@ -22,6 +22,7 @@ import {
 import { namedEnvFile } from "../core/names.ts";
 import { parseEnvFile, upsertEnvKey } from "../core/parse.ts";
 import { readIgnorePatterns, workspaceKeepRules } from "./prune.ts";
+import { inspectTypes, typesIssues } from "./types.ts";
 
 export type CheckOptions = {
   root: string;
@@ -142,9 +143,10 @@ const buildReports = (
       : report;
   });
 
-  const sourceIssues = skipSource
-    ? []
-    : collectSourceIssues(apps, ignoreSet, includeTests, includeUnused);
+  const sourceIssues = [
+    ...(skipSource ? [] : collectSourceIssues(apps, ignoreSet, includeTests, includeUnused)),
+    ...typesIssues(inspectTypes(root)),
+  ];
   return {
     reports: attachSourceIssues(profileReports, sourceIssues),
     sourceIssues,
@@ -216,7 +218,8 @@ export const applyCheckFixes = (root: string, reports: CheckReport[]): string[] 
 
 /**
  * Validate one profile, or every profile present on disk when `name` is omitted.
- * Always includes a static source ↔ `.env.example` scan (unless `--no-source`).
+ * Always includes a static source ↔ `.env.example` scan (unless `--no-source`) and the
+ * generated `@generateTypes` files.
  */
 
 export const validateWorkspace = ({
@@ -237,6 +240,12 @@ export const validateWorkspace = ({
 
   if (fix) {
     fixed = applyCheckFixes(root, reports);
+    // After catalogue fixes, so generated types include keys that were just declared.
+    fixed.push(
+      ...inspectTypes(root)
+        .write()
+        .map((path) => `generated ${path}`),
+    );
     if (fixed.length > 0) {
       const again = buildReports(root, name, skipSource, ignoreSet, includeTests, includeUnused);
       if (again) {

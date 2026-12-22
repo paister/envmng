@@ -20,7 +20,70 @@ const check = (schemaText: string, centralText: string | null, referenced: strin
 
 const codes = (issues: ReturnType<typeof check>) => issues.map((i) => `${i.code}:${i.key ?? ""}`);
 
+describe("analyzeProfileSchema exposure", () => {
+  const snapshot = (example: string, template: string | null = null) => ({
+    name: "local",
+    profileFile: ".envmng.local",
+    centralText: "API_SECRET=x\nPUBLIC_URL=https://a.test\n",
+    rootExampleText: "# @sensitive\nAPI_SECRET=\n# @type=url\nPUBLIC_URL=\n",
+    apps: [{ relPath: "web", exampleText: example, templateText: template ?? example }],
+  });
+  const exposed = (example: string, template?: string) =>
+    analyzeProfileSchema(snapshot(example, template))
+      .issues.filter((issue) => issue.code === "sensitive_exposed")
+      .map((issue) => issue.message);
+
+  it("flags a client-prefixed app key built from a sensitive shared key", () => {
+    const [message] = exposed("VITE_SECRET={{API_SECRET}}\n");
+    expect(message).toMatch(
+      /^VITE_SECRET holds a secret but it is built from @sensitive API_SECRET and its VITE_ prefix exposes it to client code; rename it without the VITE_ prefix/,
+    );
+    expect(exposed("VITE_TOKEN=Bearer {{API_SECRET}}\n")).toHaveLength(1);
+    expect(exposed("VITE_SECRET=\n", "VITE_SECRET={{API_SECRET}}\n")).toHaveLength(1);
+    expect(exposed("# @buildtime\nSECRET={{API_SECRET}}\n")[0]).toContain("@buildtime");
+  });
+
+  it("accepts public values, server-only keys and an explicit decision", () => {
+    expect(exposed("VITE_URL={{PUBLIC_URL}}\nSECRET={{API_SECRET}}\n")).toEqual([]);
+    expect(exposed("# @public\nVITE_SECRET={{API_SECRET}}\n")).toEqual([]);
+    expect(exposed("# @sensitive\nVITE_SECRET={{API_SECRET}}\n")[0]).toMatch(
+      /^VITE_SECRET is @sensitive but its VITE_ prefix/,
+    );
+  });
+});
+
 describe("analyzeSchema", () => {
+  it("rejects exposed secrets, suggests renaming and warns against dropping @sensitive", () => {
+    const issues = check(
+      [
+        "# @sensitive",
+        "PUBLIC_API_TOKEN=",
+        "# @sensitive @buildtime",
+        "SENTRY_AUTH_TOKEN=",
+        "# @public",
+        "VITE_PUBLISHABLE_KEY=",
+        "# @sensitive",
+        "API_TOKEN=",
+      ].join("\n"),
+      null,
+    );
+    expect(codes(issues)).toEqual([
+      "sensitive_exposed:PUBLIC_API_TOKEN",
+      "sensitive_exposed:SENTRY_AUTH_TOKEN",
+    ]);
+    expect(issues.every((issue) => issue.severity === "error")).toBe(true);
+    expect(issues[0]!.message).toBe(
+      "PUBLIC_API_TOKEN is @sensitive but its PUBLIC_ prefix exposes it to client code; " +
+        "rename it without the PUBLIC_ prefix and update its uses. " +
+        "Do not remove @sensitive to silence this; rotate the value if it has already been in a build or bundle",
+    );
+    expect(issues[1]!.message).toContain("remove @buildtime and read it when the app runs");
+    for (const issue of issues) {
+      expect(issue.message).not.toMatch(/mark it @public/);
+      expect(issue.refs![1]).toContain("Do not remove @sensitive");
+    }
+  });
+
   it("passes valid values for every supported type", () => {
     const schema = [
       '# @type=string(minLength=3, maxLength=8, startsWith="sk_", endsWith="z", matches="^sk_[a-z]+$")',

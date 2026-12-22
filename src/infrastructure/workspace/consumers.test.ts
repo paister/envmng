@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { consumerRelPath, listConsumerDirs, listExistingProfileNames } from "./consumers.ts";
+import { generatedFor } from "../../runtime/node.ts";
+import {
+  consumerRelPath,
+  generatedEnvText,
+  listConsumerDirs,
+  listExistingProfileNames,
+} from "./consumers.ts";
 
 describe("listConsumerDirs", () => {
   it("finds dirs with .env.example under any layout", () => {
@@ -58,5 +64,15 @@ describe("listExistingProfileNames", () => {
     writeFileSync(join(svc, ".envmng.staging"), "A={{A}}\n");
 
     expect(listExistingProfileNames(root)).toEqual(["staging"]);
+  });
+});
+
+describe("generatedEnvText", () => {
+  it("writes a header the runtime can trace back to its directory", () => {
+    expect(generatedFor(generatedEnvText("A=1\n", "local", ".envmng.local"))).toBe("");
+    expect(generatedFor(generatedEnvText("A=1\n", "stage", "apps/api/.envmng.stage"))).toBe(
+      "apps/api",
+    );
+    expect(generatedFor("A=1\n")).toBeNull();
   });
 });

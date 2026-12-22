@@ -1,0 +1,5 @@
+DATABASE_URL={{DATABASE_URL}}
+PORT={{PORT}}
+LOG_LEVEL={{LOG_LEVEL}}
+CORS_ORIGINS=http://localhost:5173, http://localhost:4173
+ENABLE_METRICS=true

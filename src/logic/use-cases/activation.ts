@@ -3,6 +3,7 @@ import { readActiveEnv, writeActiveEnv } from "../../infrastructure/workspace/co
 import { writeText } from "../../infrastructure/workspace/files.ts";
 import { parseEnvFile } from "../core/parse.ts";
 import { checkProfileSchema, planEnvironment } from "./profile.ts";
+import { inspectTypes, typesIssues } from "./types.ts";
 
 export type ActivationOptions = {
   root: string;
@@ -22,7 +23,14 @@ export const prepareActivation = ({ root, name, strict, requireComplete }: Activ
     empty,
     missing,
   }));
-  const schema = checkProfileSchema(root, name);
+  const types = inspectTypes(root);
+  const schema = [
+    ...checkProfileSchema(root, name),
+    // Missing and outdated files are written below, so only problems that stay are reported.
+    ...typesIssues(types)
+      .filter((issue) => issue.code !== "outdated_types")
+      .map(({ severity, code, file, message }) => ({ severity, code, file, message })),
+  ];
   const incomplete = files.some((file) => file.action === "skip" || file.missing.length > 0);
   const invalid = schema.some((issue) => issue.severity === "error");
   const blocked = !!(
@@ -36,6 +44,7 @@ export const prepareActivation = ({ root, name, strict, requireComplete }: Activ
     schema,
     blocked,
     variables: parseEnvFile(plan[0].content ?? "").size,
+    types: types.files.map(({ path, action }) => ({ path, action })),
   };
   const apply = (mode: "activate" | "refresh") => {
     if (blocked) throw new Error("Environment validation failed. No files written.");
@@ -43,6 +52,7 @@ export const prepareActivation = ({ root, name, strict, requireComplete }: Activ
     for (const { action, dir, content } of plan) {
       if (content !== null && action !== "unchanged") writeText(join(dir, ".env"), content);
     }
+    types.write();
     if (mode === "activate" && current !== name) writeActiveEnv(root, name);
     return true;
   };

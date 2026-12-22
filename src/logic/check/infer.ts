@@ -1,4 +1,4 @@
-import type { EnvSchema } from "../core/schema.ts";
+import { publicPrefixOf, type EnvSchema } from "../core/schema.ts";
 
 export type SchemaSuggestion = {
   key: string;
@@ -65,7 +65,11 @@ export const inferSchema = ({
     }
     if (!written.has("sensitive") && !written.has("public")) {
       const sensitive =
-        looksSensitive(key) || !!sensitiveKeys?.has(key) || filled.some(hasUrlPassword);
+        // A client-prefixed key is public by construction; a secret-looking name there, such
+        // as NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY, is not evidence of a secret.
+        (looksSensitive(key) && !publicPrefixOf(key)) ||
+        !!sensitiveKeys?.has(key) ||
+        filled.some(hasUrlPassword);
       if (sensitive !== schema.defaults.sensitive)
         decorators.push(sensitive ? "@sensitive" : "@public");
     }

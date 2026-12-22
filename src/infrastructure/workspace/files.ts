@@ -1,4 +1,12 @@
-import { existsSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  readdirSync,
+  unlinkSync,
+} from "node:fs";
+import { dirname } from "node:path";
 export const readText = (path: string) => readFileSync(path, "utf8");
 export const readOptional = (path: string) => (existsSync(path) ? readText(path) : null);
 export const writeText = (path: string, text: string) => writeFileSync(path, text, "utf8");
@@ -13,3 +21,8 @@ export const removeFile = (path: string) => {
   return true;
 };
 export { existsSync as exists, copyFileSync as copyFile } from "node:fs";
+/** Write a file, creating missing parent directories. */
+export const writeTextWithDirs = (path: string, text: string) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text, "utf8");
+};

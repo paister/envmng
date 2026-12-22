@@ -33,6 +33,8 @@ describe("parseEnvSchema", () => {
       example: null,
       docs: ["https://example.test/keys"],
       deprecated: null,
+      default: null,
+      phase: "runtime",
       decorators: ["type", "docs"],
     });
     expect(schema.items.get("MODE")).toMatchObject({
@@ -43,6 +45,36 @@ describe("parseEnvSchema", () => {
       deprecated: "use APP_MODE",
     });
     expect(schema.items.get("PLAIN")).toMatchObject({ required: true, type: null });
+  });
+
+  it("reads defaults and the build or runtime phase", () => {
+    const schema = parseEnvSchema(
+      [
+        "# @type=port @default=3000",
+        "PORT=",
+        "# @default=true",
+        "FLAG=",
+        '# @default="007"',
+        "CODE=",
+        "# @buildtime",
+        "VITE_URL=",
+        "# @buildtime @runtime",
+        "BOTH=",
+        "# @runtime",
+        "LATE=",
+        "# @default=[1, 2]",
+        "LIST=",
+      ].join("\n"),
+    );
+    const item = (key: string) => schema.items.get(key)!;
+    expect(item("PORT")).toMatchObject({ default: "3000", phase: "runtime" });
+    expect(item("FLAG").default).toBe("true");
+    expect(item("CODE").default).toBe("007");
+    expect(item("VITE_URL").phase).toBe("build");
+    expect(item("BOTH").phase).toBe("runtime");
+    expect(item("LATE").phase).toBe("runtime");
+    expect(item("LIST").default).toBeNull();
+    expect(decoratorKind("buildtime")).toBe(decoratorKind("runtime"));
   });
 
   it("keeps undecorated keys optional and accepts envmng placeholders", () => {

@@ -4,6 +4,8 @@
 
 Import the public API from `envmng` for Node.js environment loading or repository tooling. Do not bundle filesystem-based helpers into browser code or import internal CLI modules that mutate files.
 
+For typed, validated variables in application code, use the generated `env.ts` and the `envmng/runtime` export instead; see [Typed environment](./typed-env.md#runtime-api).
+
 ## Installation and runtime requirements
 
 Requires Node.js ≥22.12. Install with `npm install envmng` or `pnpm add envmng`. For development, use a [local build](./getting-started.md#local-development-and-unreleased-builds). If application startup imports `envmng`, declare it as a **runtime dependency** in the consuming package. Exports provide ESM JavaScript and TypeScript declarations from `dist`; no CommonJS build is provided.

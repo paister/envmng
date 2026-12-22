@@ -1,6 +1,9 @@
 type Entry = { key: string; text: string };
 
 const ASSIGNMENT_RE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/;
+const COMMENT_RE = /^\s*#/;
+const DIVIDER_RE = /^\s*#\s*(-{3,}|={3,})/;
+const DECORATOR_RE = /^\s*#\s*@[A-Za-z]/;
 
 /** Sort assignments within comment-delimited groups without reserializing their values. */
 export const formatEnvFile = (text: string): string => {
@@ -8,7 +11,26 @@ export const formatEnvFile = (text: string): string => {
   const output: string[] = [];
   let group: (Entry | string)[] = [];
 
+  /**
+   * A comment block directly above the group's first assignment that holds schema decorators
+   * belongs to that key (see docs/schema.md), so it moves with it instead of staying on top.
+   */
+  const attachDecorators = () => {
+    const [first, second] = group;
+    if (typeof first !== "string" || typeof second !== "object") return;
+    if (!COMMENT_RE.test(first) || DIVIDER_RE.test(first)) return;
+    let start = output.length;
+    while (start > 0 && COMMENT_RE.test(output[start - 1]!) && !DIVIDER_RE.test(output[start - 1]!))
+      start--;
+    const block = [...output.slice(start), first];
+    if (!block.some((line) => DECORATOR_RE.test(line))) return;
+    output.length = start;
+    const joined = block.map((line) => (line.endsWith("\n") ? line : `${line}\n`)).join("");
+    group = [{ key: second.key, text: joined + second.text }, ...group.slice(2)];
+  };
+
   const flush = () => {
+    attachDecorators();
     const entries = group.filter((item): item is Entry => typeof item !== "string");
     entries.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     let index = 0;

@@ -31,12 +31,9 @@ export const checkEnv = (options: CheckOptions) => {
     }
   }
 
-  if (
-    !fix &&
-    !skipSource &&
-    reports.some((report) => report.issues.some((i) => i.code === "used_missing")) &&
-    !verbose
-  ) {
+  const fixable = (code: string) =>
+    code === "outdated_types" || (code === "used_missing" && !skipSource && !verbose);
+  if (!fix && reports.some((report) => report.issues.some((i) => fixable(i.code)))) {
     console.log(`\nFix missing: pnpm envmng check --fix`);
   }
 

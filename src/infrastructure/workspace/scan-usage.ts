@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, sep } from "node:path";
+import { isGeneratedTypes } from "../../logic/core/typegen.ts";
 
 /**
  * Dependency, build and cache dirs. Skipped in every scan, also when Git tracks them; outside
@@ -174,7 +175,11 @@ export const listSourceFiles = (dir: string, options: ListSourceOptions = {}): s
     .sort();
 };
 
-/** Union of env keys referenced under an app (or any) directory. */
+/**
+ * Union of env keys referenced under an app (or any) directory. Typed `env.ts` files that
+ * envmng generated are skipped: they read every key their `.env.example` declares, so counting
+ * them would keep removed keys alive and hide unused ones.
+ */
 export const collectUsedEnvKeys = (
   dir: string,
   options: {
@@ -187,6 +192,7 @@ export const collectUsedEnvKeys = (
   const ignore = options.ignore ?? new Set<string>();
   const keys = new Set<string>();
   const files = listSourceFiles(dir, { includeTests: options.includeTests });
+  let filesScanned = 0;
   for (const file of files) {
     let text: string;
     try {
@@ -194,6 +200,8 @@ export const collectUsedEnvKeys = (
     } catch {
       continue;
     }
+    if (isGeneratedTypes(text)) continue;
+    filesScanned++;
     const { onReference } = options;
     const matches = extractEnvKeysFromSource(
       text,
@@ -208,7 +216,7 @@ export const collectUsedEnvKeys = (
       keys.add(key);
     }
   }
-  return { keys, filesScanned: files.length };
+  return { keys, filesScanned };
 };
 
 /**

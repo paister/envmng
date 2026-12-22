@@ -1,109 +1,28 @@
-import { parseEnvSchema, type EnvSchema, type SchemaType } from "../core/schema.ts";
+import {
+  parseEnvSchema,
+  publicPrefixOf,
+  type EnvSchema,
+  type SchemaItem,
+  type SchemaType,
+} from "../core/schema.ts";
 import { decodeEnvValue, parseEnvFile } from "../core/parse.ts";
 import { printable } from "../core/printable.ts";
 import { collectPlaceholders, renderTemplate } from "../core/render.ts";
 import type { CheckIssue, ProfileSnapshot } from "./analysis.ts";
+import {
+  isSupportedType,
+  SchemaProblem,
+  SUPPORTED_TYPES,
+  UNCHECKED_TYPES,
+  validateType,
+} from "../../runtime/types.ts";
 
-/** Problem in the schema itself (bad option, invalid pattern), not in a profile value. */
-class SchemaProblem extends Error {}
+const validatorFor = (name: string) =>
+  isSupportedType(name)
+    ? (value: string, type: SchemaType) => validateType(value, type)
+    : undefined;
 
-type Validator = (value: string, type: SchemaType) => string | null;
-
-const option = (type: SchemaType, name: string): unknown =>
-  Object.hasOwn(type.options, name) ? type.options[name] : undefined;
-
-const numberOption = (type: SchemaType, name: string): number | undefined => {
-  const value = option(type, name);
-  if (value === undefined) return undefined;
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) throw new SchemaProblem(`option ${name} must be a number`);
-  return parsed;
-};
-
-const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
-const INTEGER = /^[+-]?\d+$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const BOOLEAN = new Set(["true", "false", "1", "0", "yes", "no", "on", "off"]);
-
-const range = (value: number, type: SchemaType, defaults: { min?: number; max?: number } = {}) => {
-  const min = numberOption(type, "min") ?? defaults.min;
-  const max = numberOption(type, "max") ?? defaults.max;
-  if (min !== undefined && value < min) return `must be at least ${min}`;
-  if (max !== undefined && value > max) return `must be at most ${max}`;
-  return null;
-};
-
-const validators: Record<string, Validator> = {
-  string(value, type) {
-    const minLength = numberOption(type, "minLength");
-    const maxLength = numberOption(type, "maxLength");
-    const startsWith = option(type, "startsWith");
-    const endsWith = option(type, "endsWith");
-    const matches = option(type, "matches");
-    if (minLength !== undefined && value.length < minLength)
-      return `must have at least ${minLength} characters`;
-    if (maxLength !== undefined && value.length > maxLength)
-      return `must have at most ${maxLength} characters`;
-    if (startsWith !== undefined && !value.startsWith(String(startsWith)))
-      return `must start with "${String(startsWith)}"`;
-    if (endsWith !== undefined && !value.endsWith(String(endsWith)))
-      return `must end with "${String(endsWith)}"`;
-    if (matches !== undefined) {
-      let pattern: RegExp;
-      try {
-        pattern = new RegExp(String(matches));
-      } catch {
-        throw new SchemaProblem("option matches is not a valid regular expression");
-      }
-      if (!pattern.test(value)) return `must match /${String(matches)}/`;
-    }
-    return null;
-  },
-  number(value, type) {
-    if (!NUMBER.test(value.trim())) return "must be a number";
-    if (option(type, "isInt") === true && !INTEGER.test(value.trim())) return "must be an integer";
-    return range(Number(value), type);
-  },
-  boolean: (value) =>
-    BOOLEAN.has(value.trim().toLowerCase())
-      ? null
-      : "must be true, false, 1, 0, yes, no, on or off",
-  url: (value) =>
-    value.includes("://") && URL.canParse(value)
-      ? null
-      : "must be an absolute URL with a scheme, such as https://",
-  email: (value) => (EMAIL.test(value) ? null : "must be an email address"),
-  port(value, type) {
-    if (!INTEGER.test(value.trim())) return "must be a port number";
-    return range(Number(value), type, { min: 0, max: 65535 });
-  },
-  enum(value, type) {
-    if (!type.args.length) throw new SchemaProblem("enum needs at least one member");
-    const members = type.args.map(String);
-    return members.includes(value) ? null : `must be one of ${members.join(", ")}`;
-  },
-};
-
-const validatorFor = (name: string): Validator | undefined =>
-  Object.hasOwn(validators, name) ? validators[name] : undefined;
-
-/** Data types that envmng validates. */
-export const SUPPORTED_TYPES: readonly string[] = Object.keys(validators);
-
-/** varlock data types that envmng accepts without checking them. */
-export const UNCHECKED_TYPES: readonly string[] = [
-  "domain",
-  "ip",
-  "semver",
-  "isoDate",
-  "timeZone",
-  "uuid",
-  "md5",
-  "simpleObject",
-  "duration",
-  "array",
-  "record",
-];
+export { SUPPORTED_TYPES, UNCHECKED_TYPES };
 
 const distance = (a: string, b: string) => {
   const row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -147,6 +66,50 @@ export type SchemaTarget = {
   usage: string;
   /** Keys whose value could not be rendered; other findings already cover them. */
   skip?: ReadonlySet<string>;
+  /**
+   * App keys without their own `@sensitive`/`@public` whose value is built from a sensitive
+   * shared key, mapped to that key. They count as sensitive for `sensitive_exposed`.
+   */
+  sensitiveSources?: ReadonlyMap<string, string>;
+};
+
+/**
+ * Why a sensitive key would end up in a build or client bundle, and how to fix that without
+ * giving up the protection, or null.
+ */
+const exposureOf = (
+  item: SchemaItem,
+  source: string | undefined,
+): { reason: string; fix: string } | null => {
+  if (!item.sensitive && !source) return null;
+  const prefix = publicPrefixOf(item.key);
+  if (prefix)
+    return {
+      reason: `${source ? `it is built from @sensitive ${source} and ` : ""}its ${prefix} prefix exposes it to client code`,
+      fix: `rename it without the ${prefix} prefix and update its uses`,
+    };
+  if (item.phase === "build")
+    return {
+      reason: `${source ? `it is built from @sensitive ${source} and ` : ""}@buildtime puts it into the build output`,
+      fix: "remove @buildtime and read it when the app runs",
+    };
+  return null;
+};
+
+/** Appended to every `sensitive_exposed` finding: the shortcut that must not be taken. */
+const KEEP_SENSITIVE =
+  "Do not remove @sensitive to silence this; rotate the value if it has already been in a build or bundle";
+
+/** Why a `@default` value fails its own `@type`, or null. */
+const checkDefault = (value: string, item: SchemaItem): string | null => {
+  if (!item.type || !validatorFor(item.type.name)) return null;
+  try {
+    const reason = validateType(value, item.type);
+    return reason ? `is not a valid ${item.type.name}: ${reason}; the default is not used` : null;
+  } catch (error) {
+    if (error instanceof SchemaProblem) return null;
+    throw error;
+  }
 };
 
 /**
@@ -161,6 +124,7 @@ export const analyzeSchema = ({
   inUse,
   usage,
   skip,
+  sensitiveSources,
 }: SchemaTarget): CheckIssue[] => {
   const issues: CheckIssue[] = [];
   for (const error of schema.errors) {
@@ -198,10 +162,31 @@ export const analyzeSchema = ({
         refs: [reason],
       });
     }
+    const source = item.sensitive ? undefined : sensitiveSources?.get(key);
+    const exposure = exposureOf(item, source);
+    if (exposure)
+      issues.push({
+        severity: "error",
+        code: "sensitive_exposed",
+        message: `${key} ${source ? "holds a secret" : "is @sensitive"} but ${exposure.reason}; ${exposure.fix}. ${KEEP_SENSITIVE}`,
+        file: schemaFile,
+        key,
+        refs: [exposure.reason, `${exposure.fix}. ${KEEP_SENSITIVE}`],
+      });
+    const defaultProblem = item.default === null ? null : checkDefault(item.default, item);
+    if (defaultProblem)
+      issues.push({
+        severity: "warning",
+        code: "invalid_schema",
+        message: `${schemaFile}: @default for ${key} ${defaultProblem}`,
+        file: schemaFile,
+        key,
+        refs: [`@default ${defaultProblem}`],
+      });
     if (values === null || skip?.has(key)) continue;
     const value = values.get(key) ?? "";
     if (value === "") {
-      if (item.required)
+      if (item.required && item.default === null)
         issues.push({
           severity: "error",
           code: "required_empty",
@@ -278,6 +263,30 @@ export type ProfileSchemaReport = {
 };
 
 /**
+ * App keys that do not decide their own sensitivity (`@sensitive`, `@public` or a header
+ * default) but reference a sensitive root key in their example or template.
+ */
+const sensitiveSourcesOf = (
+  app: EnvSchema,
+  exampleText: string,
+  templateText: string | null,
+  root: EnvSchema,
+): Map<string, string> => {
+  const out = new Map<string, string>();
+  if (app.defaults.sensitive) return out;
+  const refs = new Map<string, string[]>();
+  for (const text of [exampleText, templateText ?? ""])
+    for (const [key, raw] of parseEnvFile(text))
+      refs.set(key, [...(refs.get(key) ?? []), ...collectPlaceholders(raw)]);
+  for (const item of app.items.values()) {
+    if (item.decorators.some((name) => name === "sensitive" || name === "public")) continue;
+    const source = refs.get(item.key)?.find((ref) => root.items.get(ref)?.sensitive);
+    if (source) out.set(item.key, source);
+  }
+  return out;
+};
+
+/**
  * Schema findings for one profile: central values against the root example, and each
  * consumer's rendered values against that consumer's example. A required central key
  * that is empty is reported once at the root, not again in every app that uses it.
@@ -287,8 +296,9 @@ export const analyzeProfileSchema = (snap: ProfileSnapshot): ProfileSchemaReport
   const referenced = new Set(
     snap.apps.flatMap(({ templateText }) => collectPlaceholders(templateText ?? "")),
   );
+  const rootSchema = parseEnvSchema(snap.rootExampleText);
   const issues = analyzeSchema({
-    schema: parseEnvSchema(snap.rootExampleText),
+    schema: rootSchema,
     schemaFile: ".env.example",
     valuesFile: snap.profileFile,
     values: snap.centralText === null ? null : decodeAll(snap.centralText),
@@ -315,8 +325,15 @@ export const analyzeProfileSchema = (snap: ProfileSnapshot): ProfileSchemaReport
     // App keys built from a required central key that is empty are reported at the root.
     const skip = new Set(rendered?.unresolved);
     for (const [key, refs] of sources) if (refs.some((ref) => rootMissing.has(ref))) skip.add(key);
+    const appSchema = parseEnvSchema(app.exampleText);
     const appIssues = analyzeSchema({
-      schema: parseEnvSchema(app.exampleText),
+      schema: appSchema,
+      sensitiveSources: sensitiveSourcesOf(
+        appSchema,
+        app.exampleText,
+        app.templateText,
+        rootSchema,
+      ),
       schemaFile: `${app.relPath}/.env.example`,
       valuesFile: templateFile,
       values: rendered?.values ?? null,

@@ -25,6 +25,10 @@ export type SchemaItem = {
   docs: string[];
   /** `true` for a bare `@deprecated`, a message for `@deprecated="…"`, otherwise null. */
   deprecated: string | true | null;
+  /** `@default` value used by the runtime when the key is missing or empty; null without one. */
+  default: string | null;
+  /** `build` for `@buildtime`, otherwise `runtime` (also written as `@runtime`). */
+  phase: "build" | "runtime";
   /** Names of the decorators written for this key, in order. */
   decorators: string[];
 };
@@ -57,6 +61,14 @@ const isCall = (value: DecoratorValue) =>
 /** Literal flag value; anything else (such as `forEnv(prod)`) keeps the fallback. */
 const flag = (decorator: Decorator | undefined, fallback: boolean): boolean =>
   typeof decorator?.value === "boolean" ? decorator.value : fallback;
+
+/** A literal decorator value as text: `@default=3000` and `@default=true` included. */
+const literal = (decorator: Decorator | undefined): string | null => {
+  const value = decorator?.value;
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    ? String(value)
+    : null;
+};
 
 const text = (decorator: Decorator | undefined): string | null => {
   const value = decorator?.value;
@@ -94,6 +106,8 @@ const toItem = (
   const optional = find("optional");
   const isPublic = find("public");
   const deprecated = find("deprecated");
+  const buildtime = flag(find("buildtime"), false);
+  const runtime = flag(find("runtime"), false);
   return {
     key,
     description: description.split("\n").map(printable).join("\n"),
@@ -104,6 +118,8 @@ const toItem = (
     docs: docsOf(decorators),
     deprecated:
       !deprecated || deprecated.value === false ? null : (shown(text(deprecated)) ?? true),
+    default: literal(find("default")),
+    phase: buildtime && !runtime ? "build" : "runtime",
     decorators: decorators.map((decorator) => decorator.name),
   };
 };
@@ -158,12 +174,30 @@ export const insertDecorators = (
   return out.join(eol);
 };
 
+/** Prefixes that frameworks expose to client bundles, such as `VITE_` and `NEXT_PUBLIC_`. */
+export const PUBLIC_PREFIXES: readonly string[] = [
+  "NEXT_PUBLIC_",
+  "VITE_",
+  "PUBLIC_",
+  "NUXT_PUBLIC_",
+  "EXPO_PUBLIC_",
+  "REACT_APP_",
+  "VUE_APP_",
+  "GATSBY_",
+];
+
+/** The client-bundle prefix of a key, or null. */
+export const publicPrefixOf = (key: string): string | null =>
+  PUBLIC_PREFIXES.find((prefix) => key.startsWith(prefix)) ?? null;
+
 /** Decorator names that configure the same rule, such as `@required` and `@optional`. */
 const RULE_KIND: Record<string, string> = {
   required: "required",
   optional: "required",
   sensitive: "sensitive",
   public: "sensitive",
+  buildtime: "phase",
+  runtime: "phase",
 };
 export const decoratorKind = (name: string) => RULE_KIND[name] ?? name;
 
