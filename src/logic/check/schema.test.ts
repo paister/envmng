@@ -20,6 +20,38 @@ const check = (schemaText: string, centralText: string | null, referenced: strin
 
 const codes = (issues: ReturnType<typeof check>) => issues.map((i) => `${i.code}:${i.key ?? ""}`);
 
+describe("analyzeProfileSchema exposure", () => {
+  const snapshot = (example: string, template: string | null = null) => ({
+    name: "local",
+    profileFile: ".envmng.local",
+    centralText: "API_SECRET=x\nPUBLIC_URL=https://a.test\n",
+    rootExampleText: "# @sensitive\nAPI_SECRET=\n# @type=url\nPUBLIC_URL=\n",
+    apps: [{ relPath: "web", exampleText: example, templateText: template ?? example }],
+  });
+  const exposed = (example: string, template?: string) =>
+    analyzeProfileSchema(snapshot(example, template))
+      .issues.filter((issue) => issue.code === "sensitive_exposed")
+      .map((issue) => issue.message);
+
+  it("flags a client-prefixed app key built from a sensitive shared key", () => {
+    const [message] = exposed("VITE_SECRET={{API_SECRET}}\n");
+    expect(message).toMatch(
+      /^VITE_SECRET holds a secret but it is built from @sensitive API_SECRET and its VITE_ prefix exposes it to client code; rename it without the VITE_ prefix/,
+    );
+    expect(exposed("VITE_TOKEN=Bearer {{API_SECRET}}\n")).toHaveLength(1);
+    expect(exposed("VITE_SECRET=\n", "VITE_SECRET={{API_SECRET}}\n")).toHaveLength(1);
+    expect(exposed("# @buildtime\nSECRET={{API_SECRET}}\n")[0]).toContain("@buildtime");
+  });
+
+  it("accepts public values, server-only keys and an explicit decision", () => {
+    expect(exposed("VITE_URL={{PUBLIC_URL}}\nSECRET={{API_SECRET}}\n")).toEqual([]);
+    expect(exposed("# @public\nVITE_SECRET={{API_SECRET}}\n")).toEqual([]);
+    expect(exposed("# @sensitive\nVITE_SECRET={{API_SECRET}}\n")[0]).toMatch(
+      /^VITE_SECRET is @sensitive but its VITE_ prefix/,
+    );
+  });
+});
+
 describe("analyzeSchema", () => {
   it("rejects exposed secrets, suggests renaming and warns against dropping @sensitive", () => {
     const issues = check(

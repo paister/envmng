@@ -66,23 +66,31 @@ export type SchemaTarget = {
   usage: string;
   /** Keys whose value could not be rendered; other findings already cover them. */
   skip?: ReadonlySet<string>;
+  /**
+   * App keys without their own `@sensitive`/`@public` whose value is built from a sensitive
+   * shared key, mapped to that key. They count as sensitive for `sensitive_exposed`.
+   */
+  sensitiveSources?: ReadonlyMap<string, string>;
 };
 
 /**
  * Why a sensitive key would end up in a build or client bundle, and how to fix that without
  * giving up the protection, or null.
  */
-const exposureOf = (item: SchemaItem): { reason: string; fix: string } | null => {
-  if (!item.sensitive) return null;
+const exposureOf = (
+  item: SchemaItem,
+  source: string | undefined,
+): { reason: string; fix: string } | null => {
+  if (!item.sensitive && !source) return null;
   const prefix = publicPrefixOf(item.key);
   if (prefix)
     return {
-      reason: `its ${prefix} prefix exposes it to client code`,
+      reason: `${source ? `it is built from @sensitive ${source} and ` : ""}its ${prefix} prefix exposes it to client code`,
       fix: `rename it without the ${prefix} prefix and update its uses`,
     };
   if (item.phase === "build")
     return {
-      reason: "@buildtime puts it into the build output",
+      reason: `${source ? `it is built from @sensitive ${source} and ` : ""}@buildtime puts it into the build output`,
       fix: "remove @buildtime and read it when the app runs",
     };
   return null;
@@ -116,6 +124,7 @@ export const analyzeSchema = ({
   inUse,
   usage,
   skip,
+  sensitiveSources,
 }: SchemaTarget): CheckIssue[] => {
   const issues: CheckIssue[] = [];
   for (const error of schema.errors) {
@@ -153,12 +162,13 @@ export const analyzeSchema = ({
         refs: [reason],
       });
     }
-    const exposure = exposureOf(item);
+    const source = item.sensitive ? undefined : sensitiveSources?.get(key);
+    const exposure = exposureOf(item, source);
     if (exposure)
       issues.push({
         severity: "error",
         code: "sensitive_exposed",
-        message: `${key} is @sensitive but ${exposure.reason}; ${exposure.fix}. ${KEEP_SENSITIVE}`,
+        message: `${key} ${source ? "holds a secret" : "is @sensitive"} but ${exposure.reason}; ${exposure.fix}. ${KEEP_SENSITIVE}`,
         file: schemaFile,
         key,
         refs: [exposure.reason, `${exposure.fix}. ${KEEP_SENSITIVE}`],
@@ -253,6 +263,30 @@ export type ProfileSchemaReport = {
 };
 
 /**
+ * App keys that do not decide their own sensitivity (`@sensitive`, `@public` or a header
+ * default) but reference a sensitive root key in their example or template.
+ */
+const sensitiveSourcesOf = (
+  app: EnvSchema,
+  exampleText: string,
+  templateText: string | null,
+  root: EnvSchema,
+): Map<string, string> => {
+  const out = new Map<string, string>();
+  if (app.defaults.sensitive) return out;
+  const refs = new Map<string, string[]>();
+  for (const text of [exampleText, templateText ?? ""])
+    for (const [key, raw] of parseEnvFile(text))
+      refs.set(key, [...(refs.get(key) ?? []), ...collectPlaceholders(raw)]);
+  for (const item of app.items.values()) {
+    if (item.decorators.some((name) => name === "sensitive" || name === "public")) continue;
+    const source = refs.get(item.key)?.find((ref) => root.items.get(ref)?.sensitive);
+    if (source) out.set(item.key, source);
+  }
+  return out;
+};
+
+/**
  * Schema findings for one profile: central values against the root example, and each
  * consumer's rendered values against that consumer's example. A required central key
  * that is empty is reported once at the root, not again in every app that uses it.
@@ -262,8 +296,9 @@ export const analyzeProfileSchema = (snap: ProfileSnapshot): ProfileSchemaReport
   const referenced = new Set(
     snap.apps.flatMap(({ templateText }) => collectPlaceholders(templateText ?? "")),
   );
+  const rootSchema = parseEnvSchema(snap.rootExampleText);
   const issues = analyzeSchema({
-    schema: parseEnvSchema(snap.rootExampleText),
+    schema: rootSchema,
     schemaFile: ".env.example",
     valuesFile: snap.profileFile,
     values: snap.centralText === null ? null : decodeAll(snap.centralText),
@@ -290,8 +325,15 @@ export const analyzeProfileSchema = (snap: ProfileSnapshot): ProfileSchemaReport
     // App keys built from a required central key that is empty are reported at the root.
     const skip = new Set(rendered?.unresolved);
     for (const [key, refs] of sources) if (refs.some((ref) => rootMissing.has(ref))) skip.add(key);
+    const appSchema = parseEnvSchema(app.exampleText);
     const appIssues = analyzeSchema({
-      schema: parseEnvSchema(app.exampleText),
+      schema: appSchema,
+      sensitiveSources: sensitiveSourcesOf(
+        appSchema,
+        app.exampleText,
+        app.templateText,
+        rootSchema,
+      ),
       schemaFile: `${app.relPath}/.env.example`,
       valuesFile: templateFile,
       values: rendered?.values ?? null,

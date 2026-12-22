@@ -420,6 +420,8 @@ STRIPE_SECRET_KEY=
 
 A sensitive key must not reach a build or a browser. `check` reports an error (`sensitive_exposed`) when a `@sensitive` key is also [`@buildtime`](#build-time-and-runtime) or has a prefix that frameworks put into client bundles: `NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`, `NUXT_PUBLIC_`, `EXPO_PUBLIC_`, `REACT_APP_`, `VUE_APP_` or `GATSBY_`.
 
+An app key that does not set `@sensitive` or `@public` itself counts as sensitive here when its value is built from a sensitive shared key. With `# @sensitive` above `API_SECRET` in the root `.env.example`, `VITE_SECRET={{API_SECRET}}` in an app is reported too, as is `VITE_AUTH=Bearer {{API_SECRET}}`.
+
 Fix the key, not the flag:
 
 - **Client prefix:** rename the key without the prefix, for example `PUBLIC_STRIPE_SECRET` to `STRIPE_SECRET`, and update its uses in code, templates and the deployment platform. Server code reads it from there.

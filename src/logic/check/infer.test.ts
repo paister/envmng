@@ -69,6 +69,16 @@ describe("inferSchema", () => {
     ).toEqual([{ key: "COOKIE", decorators: ["@sensitive"] }]);
   });
 
+  it("does not guess @sensitive from the name of a client-prefixed key", () => {
+    const suggest = (key: string, value = "pk_test_1") =>
+      inferSchema({ schema: parseEnvSchema(""), keys: [key], profiles: [new Map([[key, value]])] });
+    expect(suggest("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY")).toEqual([
+      { key: "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", decorators: ["@required"] },
+    ]);
+    // A password in a URL is still a secret, wherever the key would end up.
+    expect(suggest("VITE_DB_URL", "postgres://u:pw@h/db")[0]!.decorators).toContain("@sensitive");
+  });
+
   it("only suggests name-based rules without profiles", () => {
     expect(inferSchema({ schema: parseEnvSchema(""), keys, profiles: [] })).toEqual([
       { key: "API_TOKEN", decorators: ["@sensitive"] },

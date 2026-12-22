@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { parseDecoratorFile, type Decorator } from "../../lib/env-schema/index.ts";
-import { parseEnvFile } from "./parse.ts";
+import { parseDotenv } from "../../runtime/dotenv.ts";
 import { printable } from "./printable.ts";
 import { decoratorKind, parseEnvSchema, type EnvSchema, type SchemaItem } from "./schema.ts";
 
@@ -247,9 +247,11 @@ export const planTypes = (
 
   const schema = parseEnvSchema(exampleText);
   const root = dir && rootExampleText !== null ? parseEnvSchema(rootExampleText) : null;
-  const raw = parseEnvFile(exampleText);
+  // Decoded like the generated .env, so `KEY={{KEY}} # note` and `export KEY=…` inherit too.
+  const values = parseDotenv(exampleText);
   const items = [...schema.items.values()].map((item) => {
-    const ref = PLACEHOLDER_ONLY.exec(raw.get(item.key)?.trim() ?? "")?.[1];
+    const raw = Object.hasOwn(values, item.key) ? values[item.key]! : "";
+    const ref = PLACEHOLDER_ONLY.exec(raw.trim())?.[1];
     return inherit(item, schema, ref ? root?.items.get(ref) : undefined);
   });
 

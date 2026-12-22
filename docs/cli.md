@@ -358,7 +358,7 @@ pnpm exec envmng format
 
 `fmt` is an alias; there are no command-specific flags. Sorts keys alphabetically (case-sensitive) in root and consumer `.env`, `.env.example`, and profile files, rewriting only changed files. Does not activate a profile.
 
-Standalone comments and unrecognized lines delimit groups. Blank lines stay in place, but assignments can sort across them. Values, spacing, quotes, inline comments, placeholders, multiline quoted values, line endings, and duplicate-key order are preserved. An unclosed quote without a later closing quote stays unchanged. Generated `.env` files are included; format profiles/templates to retain ordering after rendering.
+Standalone comments and unrecognized lines delimit groups. A comment block directly above an assignment that contains [schema decorators](./schema.md) belongs to that key and moves with it, so sorting never attaches a rule or description to another key. Blank lines stay in place, but assignments can sort across them. Values, spacing, quotes, inline comments, placeholders, multiline quoted values, line endings, and duplicate-key order are preserved. An unclosed quote without a later closing quote stays unchanged. Generated `.env` files are included; format profiles/templates to retain ordering after rendering.
 
 ## delete
 

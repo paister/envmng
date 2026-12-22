@@ -138,6 +138,18 @@ describe("planTypes", () => {
     expect(files[0]).toMatchObject({ path: "packages/env/src/index.ts", example: ".env.example" });
   });
 
+  it("inherits through inline comments, quotes and export", () => {
+    const app = [
+      "# @generateTypes(lang=ts, path=env.ts)",
+      "",
+      'DATABASE_URL="{{DATABASE_URL}}" # shared',
+      "export PORT={{ PORT }}",
+    ].join("\n");
+    const content = planTypes("app", app, ROOT_EXAMPLE).files[0]!.content;
+    expect(content).toContain("readonly DATABASE_URL: string;");
+    expect(content).toContain("readonly PORT: number;");
+  });
+
   it("lets app decorators win over inherited root rules", () => {
     const app = [
       "# @generateTypes(lang=ts, path=env.ts)",

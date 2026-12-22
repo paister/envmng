@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
+import { readFileSync } from "node:fs";
 import { formatEnvFile } from "./format.ts";
+import { parseEnvSchema } from "./schema.ts";
 
 describe("formatEnvFile", () => {
   it("sorts the requested example inside headings, including an unclosed quote", () => {
@@ -46,8 +48,44 @@ describe("formatEnvFile", () => {
     expect(formatEnvFile(`B=2${eol}A=1${eol}`)).toBe(`A=1${eol}B=2${eol}`);
   });
 
+  it("moves schema decorators and their description with their key", () => {
+    const text = "# Zeta\n# @required @type=url\nZ=\nB=\nA=\n";
+    const formatted = formatEnvFile(text);
+    expect(formatted).toBe("A=\nB=\n# Zeta\n# @required @type=url\nZ=\n");
+    expect(formatEnvFile(formatted)).toBe(formatted);
+  });
+
+  it("keeps plain headings, dividers and header decorators in place", () => {
+    expect(formatEnvFile("# Database\nZ=\nA=\n")).toBe("# Database\nA=\nZ=\n");
+    const header = "# @defaultRequired\n# ---\nZ=\nA=\n";
+    expect(formatEnvFile(header)).toBe("# @defaultRequired\n# ---\nA=\nZ=\n");
+    const detached = "# @generateTypes(lang=ts, path=src/env.ts)\n\nZ=\nA=\n";
+    expect(formatEnvFile(detached)).toBe("# @generateTypes(lang=ts, path=src/env.ts)\n\nA=\nZ=\n");
+  });
+
   it("is idempotent", () => {
     const formatted = formatEnvFile("# Group\nZ=3\n\nB='two'\nA=1");
     expect(formatEnvFile(formatted)).toBe(formatted);
+  });
+
+  it("never changes which key a decorator or description belongs to", () => {
+    const read = (path: string) =>
+      readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const blocks = [...read("docs/schema.md").matchAll(/```dotenv\n([\s\S]*?)```/g)].map(
+      (match) => match[1]!,
+    );
+    const files = [
+      ...blocks,
+      read("examples/schema/.env.example"),
+      read("examples/schema/apps/api/.env.example"),
+      read("examples/typed-env/.env.example"),
+      read("examples/typed-env/apps/api/.env.example"),
+      "# Z key\n# @type=port\nZ=\n# @required\nY=\nX=\nA=\n",
+    ];
+    const rules = (text: string) =>
+      [...parseEnvSchema(text).items.values()]
+        .map(({ key, description, decorators }) => `${key}|${description}|${decorators.join(",")}`)
+        .sort();
+    for (const text of files) expect(rules(formatEnvFile(text)), text).toEqual(rules(text));
   });
 });
