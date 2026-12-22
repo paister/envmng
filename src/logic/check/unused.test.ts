@@ -106,6 +106,46 @@ describe("findUnusedProfileKeys", () => {
   });
 });
 
+describe("findUnusedProfileKeys in one pass", () => {
+  const twoApps = (adminTemplate: string) =>
+    snap({
+      centralText: "A=1\nOLD=fake-old\n",
+      apps: [
+        { relPath: "web", exampleText: "A={{A}}\n", templateText: "A={{A}}\nOLD={{OLD}}\n" },
+        { relPath: "admin", exampleText: "A={{A}}\n", templateText: adminTemplate },
+      ],
+    });
+
+  it("frees a root key whose only references are placeholders removed in the same run", () => {
+    const files = findUnusedProfileKeys(twoApps("A={{A}}\nLEGACY=x-{{OLD}}\n"), rules());
+    expect(files.map(({ file, remove }) => `${file}: ${remove.join(",")}`)).toEqual([
+      ".envmng.local: OLD",
+      "web/.envmng.local: OLD",
+      "admin/.envmng.local: LEGACY",
+    ]);
+  });
+
+  it("keeps the root key while a template line that stays references it", () => {
+    // ALIAS is kept by the source scan, so its {{OLD}} still needs the root value.
+    const files = findUnusedProfileKeys(
+      twoApps("A={{A}}\nALIAS={{OLD}}\n"),
+      rules([], { admin: ["ALIAS"] }),
+    );
+    expect(files[0]).toEqual({
+      file: ".envmng.local",
+      example: ".env.example",
+      remove: [],
+      kept: [{ key: "OLD", reason: "template" }],
+    });
+    expect(files.find(({ file }) => file === "web/.envmng.local")!.remove).toEqual(["OLD"]);
+  });
+
+  it("still counts placeholders in comments and in consumer examples", () => {
+    const comment = findUnusedProfileKeys(twoApps("A={{A}}\n# was {{OLD}}\n"), rules());
+    expect(comment[0]!.kept).toEqual([{ key: "OLD", reason: "template" }]);
+  });
+});
+
 describe("unusedProfileIssues", () => {
   it("warns once per removable key without values and names the prune command", () => {
     const issues = unusedProfileIssues(

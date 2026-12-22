@@ -1304,3 +1304,25 @@ test(
     assert.match(log, /web\/\.env\.example changed/);
   },
 );
+
+test("one prune run removes stale app placeholders and the root value only they used", (t) => {
+  const root = fixture(t);
+  const write = (file, text) => {
+    mkdirSync(join(root, file, ".."), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  write(".env.example", "A=\n");
+  write(".envmng.local", "A=1\nOLD=fake-old-secret\n");
+  for (const app of ["apps/web", "apps/admin"]) {
+    write(`${app}/.env.example`, "A={{A}}\n");
+    write(`${app}/.envmng.local`, "A={{A}}\nOLD={{OLD}}\n");
+  }
+  const preview = executeCli(root, ["prune", "local", "--dry-run"]).stdout;
+  assert.match(preview, /Dry run: would remove 3 keys from 3 files/);
+  executeCli(root, ["prune", "local", "--yes"]);
+  assert.equal(readFileSync(join(root, ".envmng.local"), "utf8"), "A=1\n");
+  for (const app of ["apps/web", "apps/admin"])
+    assert.equal(readFileSync(join(root, app, ".envmng.local"), "utf8"), "A={{A}}\n");
+  assert.match(executeCli(root, ["prune", "local", "--dry-run"]).stdout, /nothing to remove/i);
+  assert.doesNotMatch(preview, /fake-old-secret/);
+});

@@ -302,7 +302,7 @@ A key stays, and the preview lists it as kept with the reason, when:
 
 - the root [`.envmngignore`](./check.md#ignore-keys-that-only-libraries-read) lists it, by name or `PREFIX*`;
 - the source scan finds it, for example `process.env.KEY`: anywhere in the workspace for root profile keys, inside the consumer for template keys. The scan includes test files and follows the [source scan limits](./check.md#understand-source-scan-limits);
-- for root profile keys, a consumer template or example still references it as `{{KEY}}`, so rendering would break without it.
+- for root profile keys, a consumer template or example still references it as `{{KEY}}`, so rendering would break without it. Template lines that the same run removes do not count: when an app's stale `OLD={{OLD}}` is the last reference, one run removes both that line and `OLD` from the root profile, with one confirmation.
 
 A file whose `.env.example` is missing is left alone, because nothing says which keys belong there. That applies to root profiles when the root example is missing.
 
