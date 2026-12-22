@@ -1156,6 +1156,20 @@ test("the typed env example is current, loads typed values and fails as its READ
   assert.equal(ok.stdout, readmeBlock("The API prints typed values"));
   assert.doesNotMatch(ok.stdout, /local-only/);
 
+  // Started from the repository root, the API loads the root .env and says so.
+  const fromRoot = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "apps/api/src/server.ts"],
+    { cwd: root, encoding: "utf8", timeout: 10_000, env: { ...process.env, ENVMNG_PHASE: "" } },
+  );
+  assert.equal(fromRoot.status, 0, fromRoot.stderr);
+  assert.match(
+    fromRoot.stderr,
+    /which envmng generated for the repository root, but this env belongs to apps\/api/,
+  );
+  assert.doesNotMatch(fromRoot.stderr, /local-only/);
+  assert.doesNotMatch(ok.stderr, /belongs to/);
+
   const invalid = runServer(root, { PORT: "http", LOG_LEVEL: "verbose" });
   assert.equal(invalid.status, 1);
   assert.ok(invalid.stderr.includes(readmeBlock("lists every problem")), invalid.stderr);
@@ -1255,3 +1269,38 @@ test("check --fix does not write back a key that only the generated env.ts reads
   assert.doesNotMatch(readFileSync(join(app, ".env.example"), "utf8"), /OLD/);
   assert.doesNotMatch(readFileSync(join(app, "src/env.ts"), "utf8"), /OLD/);
 });
+
+test(
+  "watch regenerates typed env files when an .env.example changes",
+  { timeout: 30000 },
+  async (t) => {
+    const { root, app } = workspace(t);
+    writeFileSync(join(root, ".env.example"), "HOST=\n");
+    writeFileSync(join(root, ".envmng.local"), "HOST=https://example.test\n");
+    const header = "# @generateTypes(lang=ts, path=src/env.ts, source=process.env)\n\n";
+    writeFileSync(join(app, ".env.example"), header + "URL={{HOST}}\n");
+    const generated = join(app, "src/env.ts");
+    const child = spawn(process.execPath, [cli, "watch", "local"], {
+      cwd: root,
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    t.after(() => child.kill());
+    let log = "";
+    child.stdout.on("data", (chunk) => (log += chunk));
+    child.stderr.on("data", (chunk) => (log += chunk));
+    const waitFor = async (predicate) => {
+      for (let i = 0; i < 100; i++) {
+        if (predicate()) return;
+        if (child.exitCode !== null) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.fail("watch did not reach expected state: " + log);
+    };
+    await waitFor(() => log.includes("Watching for changes"));
+    assert.match(readFileSync(generated, "utf8"), /readonly URL: string \| undefined;/);
+    writeFileSync(join(app, ".env.example"), header + "# @type=url @required\nURL={{HOST}}\n");
+    await waitFor(() => /readonly URL: string;/.test(readFileSync(generated, "utf8")));
+    await waitFor(() => log.includes("web/src/env.ts regenerated"));
+    assert.match(log, /web\/\.env\.example changed/);
+  },
+);

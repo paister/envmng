@@ -74,5 +74,11 @@ export const watchUpdate = (
   }
   if (unchanged)
     lines.push(`  ${time}  ${symbol("·")} ${count(unchanged, "application")} unchanged`);
+  for (const { path, action } of report.types) {
+    if (action === "create" || action === "update")
+      lines.push(
+        `  ${time}  ${symbol("✓")} ${path} ${action === "create" ? "generated" : "regenerated"}`,
+      );
+  }
   return lines.join("\n");
 };

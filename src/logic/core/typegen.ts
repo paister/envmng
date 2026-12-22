@@ -182,7 +182,7 @@ const READ: Record<Exclude<TypeSource, "none">, string> = {
   "import.meta.env": "import.meta.env",
 };
 
-const render = (example: string, config: TypesConfig, items: SchemaItem[]) => {
+const render = (example: string, dir: string, config: TypesConfig, items: SchemaItem[]) => {
   const body: string[] = [];
   body.push(
     config.source === "none"
@@ -192,7 +192,11 @@ const render = (example: string, config: TypesConfig, items: SchemaItem[]) => {
   if (config.source === "dotenv") body.push(`import { loadDotenv } from "envmng/runtime/node";`);
   body.push("");
   if (config.source === "dotenv")
-    body.push("// Reads .env from the working directory when it exists.", "loadDotenv();", "");
+    body.push(
+      "// Reads .env from the working directory when it exists; warns if it belongs to another app.",
+      `loadDotenv({ app: ${JSON.stringify(dir)} });`,
+      "",
+    );
   body.push(`/** Environment declared in ${commentText(example)}. */`, "export type Env = {");
   for (const item of items) {
     const doc = docLines(item);
@@ -267,7 +271,7 @@ export const planTypes = (
       continue;
     }
     const selected = items.filter((item) => !config.prefix || item.key.startsWith(config.prefix));
-    files.push({ ...config, example, ...render(example, config, selected) });
+    files.push({ ...config, example, ...render(example, dir, config, selected) });
   }
   return { files, errors };
 };

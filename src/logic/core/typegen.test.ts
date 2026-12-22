@@ -55,8 +55,8 @@ describe("planTypes", () => {
       import { createEnv, type EnvSpec } from "envmng/runtime";
       import { loadDotenv } from "envmng/runtime/node";
 
-      // Reads .env from the working directory when it exists.
-      loadDotenv();
+      // Reads .env from the working directory when it exists; warns if it belongs to another app.
+      loadDotenv({ app: "apps/api" });
 
       /** Environment declared in apps/api/.env.example. */
       export type Env = {
